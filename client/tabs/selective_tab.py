@@ -56,6 +56,8 @@ class SelectiveTab(QWidget):
         if is_dark is None:
             is_dark = self.is_dark_mode()
         self._last_active_state_key = None
+        self._sel_item_domain_map = None
+        self._last_rendered_theme = None
         if hasattr(self, "sel_add_btn"):
             self.sel_add_btn.setIcon(get_themed_icon("plus", is_dark, role="white", size=14))
         if hasattr(self, "sel_step_minus"):
@@ -373,22 +375,17 @@ class SelectiveTab(QWidget):
         val = max(self.sel_duration_spin.minimum(), min(self.sel_duration_spin.maximum(), val))
         self.sel_duration_spin.setValue(val)
 
-    def render_selective_domains_list(self):
+    def _rebuild_selective_list(self):
+        """Builds all list widget items for selective tab once."""
         self.sel_domains_list.clear()
         self.domain_tile_widgets = {}
+        self._sel_item_domain_map = {}
 
         current_set = set(self.blocked_domains)
         self.selected_selective_domains = self.selected_selective_domains.intersection(current_set)
 
-        search_query = self.sel_search_input.text().strip().lower() if hasattr(self, "sel_search_input") else ""
-        filtered = [d for d in self.blocked_domains if (not search_query or search_query in d.lower())]
-
-        total_cnt = len(self.blocked_domains)
-        if hasattr(self, "sel_search_input"):
-            self.sel_search_input.setEnabled(total_cnt > 0 and not getattr(self, "session_running", False))
-            self.sel_search_input.setPlaceholderText(t("selective.search_empty") if total_cnt == 0 else t("selective.search_placeholder"))
-
         is_dark = self.is_dark_mode()
+        self._last_rendered_theme = is_dark
         c = get_theme_colors(is_dark)
         text_color = c["text_primary"]
         muted_color = c["text_secondary"]
@@ -415,22 +412,23 @@ class SelectiveTab(QWidget):
             empty_item.setSizeHint(empty_box.sizeHint())
             self.sel_domains_list.addItem(empty_item)
             self.sel_domains_list.setItemWidget(empty_item, empty_box)
-            self.update_selective_summary()
+            self._sel_no_matches_item = None
             return
 
-        if not filtered and search_query:
-            empty_item = QListWidgetItem()
-            empty_lbl = QLabel(t("selective.search_no_matches"))
-            empty_lbl.setStyleSheet(f"font-size: 11.5px; color: {muted_color}; padding: 16px; background: transparent;")
-            empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            empty_item.setSizeHint(QSize(0, 42))
-            self.sel_domains_list.addItem(empty_item)
-            self.sel_domains_list.setItemWidget(empty_item, empty_lbl)
-            self.update_selective_summary()
-            return
+        # Pre-create no-matches item (hidden by default)
+        no_match = QListWidgetItem()
+        empty_lbl = QLabel(t("selective.search_no_matches"))
+        empty_lbl.setStyleSheet(f"font-size: 11.5px; color: {muted_color}; padding: 16px; background: transparent;")
+        empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        no_match.setSizeHint(QSize(0, 42))
+        no_match.setHidden(True)
+        self.sel_domains_list.addItem(no_match)
+        self.sel_domains_list.setItemWidget(no_match, empty_lbl)
+        self._sel_no_matches_item = no_match
 
-        for domain in sorted(filtered):
+        for domain in sorted(self.blocked_domains):
             item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, domain)
             is_checked = domain in self.selected_selective_domains
 
             row = QFrame()
@@ -481,6 +479,39 @@ class SelectiveTab(QWidget):
             item.setSizeHint(QSize(0, 48))
             self.sel_domains_list.addItem(item)
             self.sel_domains_list.setItemWidget(item, row)
+            self._sel_item_domain_map[domain] = item
+
+    def render_selective_domains_list(self):
+        total_cnt = len(self.blocked_domains)
+        if hasattr(self, "sel_search_input"):
+            self.sel_search_input.setEnabled(total_cnt > 0 and not getattr(self, "session_running", False))
+            self.sel_search_input.setPlaceholderText(t("selective.search_empty") if total_cnt == 0 else t("selective.search_placeholder"))
+
+        is_dark = self.is_dark_mode()
+        current_cached = getattr(self, "_sel_item_domain_map", None)
+        last_theme = getattr(self, "_last_rendered_theme", None)
+        if current_cached is None or set(current_cached.keys()) != set(self.blocked_domains) or last_theme != is_dark:
+            self._rebuild_selective_list()
+
+        if total_cnt == 0:
+            self.update_selective_summary()
+            return
+
+        search_query = self.sel_search_input.text().strip().lower() if hasattr(self, "sel_search_input") else ""
+
+        visible_count = 0
+        for i in range(self.sel_domains_list.count()):
+            item = self.sel_domains_list.item(i)
+            domain = item.data(Qt.ItemDataRole.UserRole)
+            if domain is not None:
+                matches = (not search_query) or (search_query in domain.lower())
+                item.setHidden(not matches)
+                if matches:
+                    visible_count += 1
+
+        no_match_item = getattr(self, "_sel_no_matches_item", None)
+        if no_match_item is not None:
+            no_match_item.setHidden(visible_count > 0 or not search_query)
 
         self.update_selective_summary()
 
@@ -529,22 +560,33 @@ class SelectiveTab(QWidget):
 
         self.update_selective_summary()
 
+    def _sync_selective_checkbox_visuals(self):
+        """Synchronizes checkbox states and row frame styles with selected_selective_domains."""
+        for domain, (frame, cb) in getattr(self, "domain_tile_widgets", {}).items():
+            is_checked = domain in self.selected_selective_domains
+            cb.blockSignals(True)
+            cb.setChecked(is_checked)
+            cb.blockSignals(False)
+            self.apply_domain_tile_style(frame, is_checked)
+
     def on_select_all_selective(self):
-        query = self.sel_search_input.text().strip().lower()
+        query = self.sel_search_input.text().strip().lower() if hasattr(self, "sel_search_input") else ""
         targets = [d for d in self.blocked_domains if (not query or query in d.lower())]
         for d in targets:
             self.selected_selective_domains.add(d)
-        self.render_selective_domains_list()
+        self._sync_selective_checkbox_visuals()
+        self.update_selective_summary()
 
     def on_deselect_all_selective(self):
-        query = self.sel_search_input.text().strip().lower()
+        query = self.sel_search_input.text().strip().lower() if hasattr(self, "sel_search_input") else ""
         if query:
             targets = [d for d in self.blocked_domains if query in d.lower()]
             for d in targets:
                 self.selected_selective_domains.discard(d)
         else:
             self.selected_selective_domains.clear()
-        self.render_selective_domains_list()
+        self._sync_selective_checkbox_visuals()
+        self.update_selective_summary()
 
     def on_sel_add_domain_clicked(self):
         raw = self.sel_add_input.text()
@@ -694,7 +736,7 @@ class SelectiveTab(QWidget):
             active_set = set(domains_list)
             if self.selected_selective_domains != active_set:
                 self.selected_selective_domains = active_set
-                self.render_selective_domains_list()
+                self._sync_selective_checkbox_visuals()
 
         is_dark = self.is_dark_mode()
         state_key = (
@@ -836,6 +878,8 @@ class SelectiveTab(QWidget):
     def retranslate_ui(self):
         """Retranslates all text elements on the Selective tab dynamically."""
         self._last_active_state_key = None
+        self._sel_item_domain_map = None
+        self._last_rendered_theme = None
         if hasattr(self, "hdr_title"):
             self.hdr_title.setText(t("selective.header_title"))
         if hasattr(self, "hdr_sub"):

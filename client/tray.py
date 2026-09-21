@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QIcon, QAction, QFont, QPalette
 from PyQt6.QtCore import QTimer, Qt
 
-from client.ipc_client import FocusIPCClient
+from client.ipc_client import FocusIPCClient, IPCStatusPoller
 from client.settings_dialog import SettingsDialog, EmergencyPromptDialog, AboutDialog
 from client.icons import get_themed_icon
 from client.theme import get_theme_stylesheet
@@ -52,11 +52,19 @@ class FocusTrayApplet(QSystemTrayIcon):
 
         self.activated.connect(self.on_tray_activated)
 
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.refresh_status)
-        self.timer.start(2000)
+        # Non-blocking async status poller running in background thread
+        self.poller = IPCStatusPoller(self.ipc, interval_ms=2000, parent=None)
+        self.poller.status_updated.connect(self.apply_status)
+        self.poller.start()
 
         self.refresh_status()
+
+    def __del__(self):
+        if hasattr(self, "poller"):
+            try:
+                self.poller.stop()
+            except Exception:
+                pass
 
     def update_theme(self, is_dark: Optional[bool] = None):
         """Refreshes tray context menu stylesheet and icon tints according to current theme."""
@@ -200,9 +208,16 @@ class FocusTrayApplet(QSystemTrayIcon):
         # 10. Quit Action
         self.quit_action = QAction(t("tray.quit"), self.menu)
         self.quit_action.setIcon(get_themed_icon("power", is_dark=is_dark, size=16))
-        self.quit_action.triggered.connect(QApplication.instance().quit)
+        self.quit_action.triggered.connect(self.quit_app)
         self.menu.addAction(self.quit_action)
 
+    def quit_app(self):
+        """Stops background threads and exits application."""
+        if hasattr(self, "poller"):
+            self.poller.stop()
+        app = QApplication.instance()
+        if app:
+            app.quit()
 
     def on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason):
         """Opens settings when tray icon is clicked."""
@@ -239,9 +254,17 @@ class FocusTrayApplet(QSystemTrayIcon):
             return f"{secs}s"
 
     def refresh_status(self):
-        """Fetches status from daemon and updates UI and notifications."""
-        res = self.ipc.get_status()
+        """Triggers asynchronous poller and performs immediate local update."""
+        if hasattr(self, "poller"):
+            self.poller.trigger_now()
+        try:
+            res = self.ipc.get_status()
+            self.apply_status(res)
+        except Exception as e:
+            logger.debug(f"Direct status refresh error: {e}")
 
+    def apply_status(self, res: Dict[str, Any]):
+        """Updates UI and notifications based on status dictionary."""
         if res.get("status") != "ok":
             self.setIcon(self.icon_offline)
             self.setToolTip(t("tray.offline_tooltip"))
@@ -256,11 +279,21 @@ class FocusTrayApplet(QSystemTrayIcon):
             self.last_state = "OFFLINE"
             self.last_reason = None
             self.last_is_blocking = None
+            if hasattr(self, "poller"):
+                self.poller.set_interval(3000)
             return
 
         state = res.get("state", "UNLOCKED")
         reason = res.get("reason", "FREE_TIME")
         remaining = res.get("remaining_seconds", 0)
+
+        # Adaptive polling rate: 5s when idle/free, 1s when active countdown is ticking
+        if hasattr(self, "poller"):
+            if state == "UNLOCKED" and remaining == 0:
+                self.poller.set_interval(5000)
+            else:
+                self.poller.set_interval(1000 if remaining > 0 else 2000)
+
         target_time = res.get("target_time_str", "")
         message = res.get("message", "")
         is_blocking = res.get("is_blocking", False)

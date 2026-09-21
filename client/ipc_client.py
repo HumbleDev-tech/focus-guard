@@ -138,3 +138,85 @@ class FocusIPCClient:
 IPCClient = FocusIPCClient
 ipc_client = FocusIPCClient()
 
+
+try:
+    from PyQt6.QtCore import QThread, pyqtSignal
+    from PyQt6.QtWidgets import QApplication
+    HAS_PYQT6 = True
+except ImportError:
+    HAS_PYQT6 = False
+    QThread = object  # type: ignore
+
+
+if HAS_PYQT6:
+    class IPCStatusPoller(QThread):
+        """
+        Non-blocking background thread poller for Focus-Guard daemon status.
+        Runs socket I/O outside the Qt main thread, preventing UI freezes on Wayland/X11.
+        """
+        status_updated = pyqtSignal(dict)
+
+        def __init__(self, ipc_client: FocusIPCClient, interval_ms: int = 2000, parent=None):
+            super().__init__(parent)
+            self.ipc = ipc_client
+            self.interval_ms = interval_ms
+            self._running = True
+            import threading
+            self._wake_event = threading.Event()
+
+            # Ensure clean thread shutdown when application exits
+            app = QApplication.instance()
+            if app:
+                try:
+                    app.aboutToQuit.connect(self.stop)
+                except Exception:
+                    pass
+
+        def set_interval(self, interval_ms: int):
+            """Dynamically adjust polling frequency (e.g. 5000ms idle, 1000ms countdown)."""
+            self.interval_ms = max(500, interval_ms)
+
+        def trigger_now(self):
+            """Immediately wakes the poller to fetch status without waiting for interval."""
+            self._wake_event.set()
+
+        def start(self, priority=None):
+            """Ensures thread running state is reset before starting or restarting."""
+            self._running = True
+            self._wake_event.clear()
+            if priority is not None:
+                super().start(priority)
+            else:
+                super().start()
+
+        def stop(self):
+            """Signals the thread to terminate cleanly and waits for safe exit."""
+            self._running = False
+            self._wake_event.set()
+            if self.isRunning():
+                self.wait(2500)
+
+        def __del__(self):
+            try:
+                self.stop()
+            except Exception:
+                pass
+
+        def run(self):
+            self._running = True
+            while self._running:
+                try:
+                    res = self.ipc.get_status()
+                    if self._running:
+                        self.status_updated.emit(res)
+                except Exception as e:
+                    if self._running:
+                        self.status_updated.emit({"status": "offline", "error": str(e)})
+
+                self._wake_event.wait(timeout=self.interval_ms / 1000.0)
+                self._wake_event.clear()
+else:
+    class IPCStatusPoller:  # type: ignore
+        def __init__(self, *args, **kwargs):
+            raise ImportError("PyQt6 is required to use IPCStatusPoller")
+

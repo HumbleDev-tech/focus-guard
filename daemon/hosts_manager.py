@@ -195,6 +195,24 @@ class HostsManager:
             logger.error(f"Failed to write {self.hosts_path}: {e}")
             return False
 
+    @staticmethod
+    def _strip_block_content(content: str) -> str:
+        """Removes all Focus-Guard block sections from hosts content safely without regex backtracking."""
+        if BLOCK_START_DELIMITER not in content:
+            return content.rstrip()
+        lines = []
+        in_block = False
+        for line in content.splitlines(True):
+            if BLOCK_START_DELIMITER in line:
+                in_block = True
+                continue
+            if BLOCK_END_DELIMITER in line:
+                in_block = False
+                continue
+            if not in_block:
+                lines.append(line)
+        return "".join(lines).rstrip()
+
     def apply_block(self, domains: List[str], redirect_ipv4: Optional[str] = None, redirect_ipv6: Optional[str] = None) -> bool:
         """Atomically inserts or updates the Focus-Guard block in the hosts file."""
         try:
@@ -203,12 +221,8 @@ class HostsManager:
                 with open(self.hosts_path, "r", encoding="utf-8") as f:
                     current_content = f.read()
 
-            # Clean out any previous Focus-Guard block
-            pattern = re.compile(
-                rf"{re.escape(BLOCK_START_DELIMITER)}.*?{re.escape(BLOCK_END_DELIMITER)}\n?",
-                re.DOTALL
-            )
-            cleaned_content = pattern.sub("", current_content).rstrip()
+            # Clean out any previous Focus-Guard block linearly (O(N) without regex)
+            cleaned_content = self._strip_block_content(current_content)
 
             block_str = self._generate_block_content(domains, redirect_ipv4, redirect_ipv6)
             new_content = cleaned_content + "\n\n" + block_str if cleaned_content else block_str
@@ -234,11 +248,7 @@ class HostsManager:
             if BLOCK_START_DELIMITER not in current_content:
                 return True
 
-            pattern = re.compile(
-                rf"{re.escape(BLOCK_START_DELIMITER)}.*?{re.escape(BLOCK_END_DELIMITER)}\n?",
-                re.DOTALL
-            )
-            new_content = pattern.sub("", current_content).rstrip() + "\n"
+            new_content = self._strip_block_content(current_content) + "\n"
 
             if self._write_hosts_content(new_content):
                 logger.info(f"Successfully removed Focus-Guard block from {self.hosts_path}")
@@ -248,3 +258,4 @@ class HostsManager:
         except Exception as e:
             logger.error(f"Failed to remove block from {self.hosts_path}: {e}")
             return False
+

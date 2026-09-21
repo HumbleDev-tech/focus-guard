@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QIcon, QPalette, QKeySequence, QShortcut, QGuiApplication
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject, QEvent, QSettings, QRect
 
-from client.ipc_client import FocusIPCClient
+from client.ipc_client import FocusIPCClient, IPCStatusPoller
 from client.autostart import (
     USER_AUTOSTART_PATH,
     SYSTEM_AUTOSTART_PATH,
@@ -23,24 +23,19 @@ from client.autostart import (
 )
 from client.utils import sanitize_domain, format_human_time
 from client.theme import get_theme_stylesheet, get_status_tokens, get_status_badge_style, get_theme_colors
-from client.icons import get_themed_icon, get_svg_pixmap, clear_icon_cache
+from client.icons import get_svg_pixmap, get_themed_icon, clear_icon_cache
 from client.i18n import (
     t,
     get_configured_language_setting,
     set_configured_language_setting,
-    resolve_active_language
+    resolve_active_language,
 )
+from client.tabs import DashboardTab, DomainsTab, RulesTab, SelectiveTab
 from client.dialogs import (
     EmergencyPromptDialog,
     ConfirmDomainRemovalDialog,
     AboutDialog,
-    UnsavedChangesDialog,
-)
-from client.tabs import (
-    DomainsTab,
-    SelectiveTab,
-    RulesTab,
-    DashboardTab,
+    UnsavedChangesDialog
 )
 
 __all__ = [
@@ -61,19 +56,22 @@ __all__ = [
 
 
 class UniversalToolTipFilter(QObject):
-    """Enables tooltips to display across all widgets, including disabled ones."""
+    """Enables tooltips to display across all widgets, including disabled ones, in O(1) time."""
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.ToolTip:
             gpos = event.globalPos()
             if isinstance(watched, QWidget):
                 win = watched.window()
                 if win:
-                    for child in reversed(win.findChildren(QWidget)):
-                        if child.isVisible() and child.rect().contains(child.mapFromGlobal(gpos)):
-                            tip = child.toolTip()
-                            if tip:
-                                QToolTip.showText(gpos, tip, child)
-                                return True
+                    pos = win.mapFromGlobal(gpos)
+                    child = win.childAt(pos)
+                    cur = child
+                    while cur and cur is not win:
+                        tip = cur.toolTip()
+                        if tip:
+                            QToolTip.showText(gpos, tip, cur)
+                            return True
+                        cur = cur.parentWidget()
         return super().eventFilter(watched, event)
 
 
@@ -143,10 +141,17 @@ class SettingsDialog(QDialog):
         self.load_configuration()
         self.refresh_live_status()
 
-        # 7. Live poll timer
-        self.poll_timer = QTimer(self)
-        self.poll_timer.timeout.connect(self.refresh_live_status)
-        self.poll_timer.start(1500)
+        # 7. Non-blocking live poll thread
+        self.poller = IPCStatusPoller(self.ipc, interval_ms=1500, parent=None)
+        self.poller.status_updated.connect(self.apply_live_status)
+        self.poller.start()
+
+    def __del__(self):
+        if hasattr(self, "poller"):
+            try:
+                self.poller.stop()
+            except Exception:
+                pass
 
     # -------------------------------------------------------------------------
     # Backward Compatibility Properties
@@ -613,8 +618,8 @@ class SettingsDialog(QDialog):
 
         if event.isAccepted():
             self.save_current_geometry()
-            if hasattr(self, "poll_timer") and self.poll_timer.isActive():
-                self.poll_timer.stop()
+            if hasattr(self, "poller"):
+                self.poller.stop()
             app_inst = QApplication.instance()
             if app_inst and hasattr(self, "tooltip_filter"):
                 try:
@@ -625,17 +630,31 @@ class SettingsDialog(QDialog):
     def showEvent(self, event):
         """Ensures polling and event filter are active when window is displayed."""
         super().showEvent(event)
-        if hasattr(self, "poll_timer") and not self.poll_timer.isActive():
-            self.poll_timer.start(1500)
-            self.refresh_live_status()
+        if hasattr(self, "poller") and not self.poller.isRunning():
+            self.poller.start()
+            self.poller.trigger_now()
         app_inst = QApplication.instance()
         if app_inst and hasattr(self, "tooltip_filter"):
             app_inst.removeEventFilter(self.tooltip_filter)
             app_inst.installEventFilter(self.tooltip_filter)
 
+    def hideEvent(self, event):
+        """Stops poller and cleans up tooltip filter when window is hidden to conserve resources."""
+        super().hideEvent(event)
+        if hasattr(self, "poller"):
+            self.poller.stop()
+        app_inst = QApplication.instance()
+        if app_inst and hasattr(self, "tooltip_filter"):
+            try:
+                app_inst.removeEventFilter(self.tooltip_filter)
+            except Exception:
+                pass
+
     def reject(self):
         """Intercepts Escape key to prompt user about unsaved changes."""
         self.save_current_geometry()
+        if hasattr(self, "poller"):
+            self.poller.stop()
         if self.has_unsaved_changes():
             dlg = UnsavedChangesDialog(parent=self)
             dlg.exec()
@@ -714,8 +733,17 @@ class SettingsDialog(QDialog):
     # Live Status Refresh
     # -------------------------------------------------------------------------
     def refresh_live_status(self):
+        """Triggers asynchronous poller and performs immediate local update."""
+        if hasattr(self, "poller"):
+            self.poller.trigger_now()
+        try:
+            res = self.ipc.get_status()
+            self.apply_live_status(res)
+        except Exception:
+            pass
+
+    def apply_live_status(self, res: Dict[str, Any]):
         is_dark = self.is_dark_mode()
-        res = self.ipc.get_status()
         if res.get("status") != "ok":
             header_key = ("OFFLINE", "OFFLINE", is_dark)
             if header_key != self._last_header_state_key:

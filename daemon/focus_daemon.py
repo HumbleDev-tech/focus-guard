@@ -11,6 +11,7 @@ import socket
 import logging
 import argparse
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, Optional
 
 # Add parent directory to path so relative imports work even when executed via symlinks
@@ -35,7 +36,11 @@ DEFAULT_CONFIG_LOCATIONS = [
 
 class FocusDaemon:
     def __init__(self, config_path: Optional[str] = None, hosts_path: Optional[str] = None, socket_path: Optional[str] = None, state_path: Optional[str] = None, dev_mode: bool = False):
-        self._lock = threading.RLock()
+        self._state_lock = threading.RLock()
+        self._hosts_lock = threading.Lock()
+        self._lock = self._state_lock  # Backward compatibility alias
+        self._wake_event = threading.Event()
+        self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="focus_ipc")
         self.config_path = self._resolve_config_path(config_path)
         self.config = self._load_config()
         self.hosts_path = hosts_path or self.config.get("hosts_path", "/etc/hosts")
@@ -107,7 +112,7 @@ class FocusDaemon:
 
     def _save_config(self, new_config: Dict[str, Any]) -> bool:
         """Saves updated configuration to disk safely."""
-        with self._lock:
+        with self._state_lock:
             try:
                 cfg_dir = os.path.dirname(os.path.abspath(self.config_path))
                 os.makedirs(cfg_dir, exist_ok=True)
@@ -125,7 +130,7 @@ class FocusDaemon:
 
     def _load_state(self) -> Dict[str, Any]:
         """Loads persistent runtime state from disk if available."""
-        with self._lock:
+        with self._state_lock:
             if os.path.exists(self.state_path):
                 try:
                     with open(self.state_path, "r", encoding="utf-8") as f:
@@ -138,7 +143,7 @@ class FocusDaemon:
 
     def _save_state(self, state_dict: Dict[str, Any]) -> bool:
         """Saves persistent runtime state to disk safely."""
-        with self._lock:
+        with self._state_lock:
             try:
                 state_dir = os.path.dirname(os.path.abspath(self.state_path))
                 os.makedirs(state_dir, exist_ok=True)
@@ -152,7 +157,7 @@ class FocusDaemon:
 
     def _apply_current_state(self, force: bool = False):
         """Evaluates scheduler and applies or removes the /etc/hosts block only when state or domains change."""
-        with self._lock:
+        with self._state_lock:
             state = self.scheduler.evaluate_state()
             should_block = state.get("is_blocking", False)
 
@@ -165,33 +170,59 @@ class FocusDaemon:
 
             state_changed = (should_block != self._last_block_state)
             domains_changed = (current_domains != self._last_applied_domains)
+            needs_hosts_update = state_changed or (should_block and domains_changed) or force
 
-            if state_changed or (should_block and domains_changed) or force:
-                ipv4 = self.config.get("redirect_ipv4", "0.0.0.0")
-                ipv6 = self.config.get("redirect_ipv6", "::1")
+            ipv4 = self.config.get("redirect_ipv4", "0.0.0.0")
+            ipv6 = self.config.get("redirect_ipv6", "::1")
+            reason = state.get("reason", "")
+            message = state.get("message", "")
 
+        if needs_hosts_update:
+            with self._hosts_lock:
                 success = False
                 if should_block and current_domains:
-                    logger.info(f"Applying block ({len(current_domains)} domains): {state.get('reason')} - {state.get('message')}")
+                    logger.info(f"Applying block ({len(current_domains)} domains): {reason} - {message}")
                     success = self.hosts_mgr.apply_block(list(current_domains), ipv4, ipv6)
                 else:
-                    logger.info(f"Removing block: {state.get('reason')} - {state.get('message')}")
+                    logger.info(f"Removing block: {reason} - {message}")
                     success = self.hosts_mgr.remove_block()
 
-                if success:
-                    self._last_block_state = should_block
-                    self._last_applied_domains = current_domains
-                else:
-                    logger.warning("Failed to update hosts file; state change will be retried on next check.")
+                with self._state_lock:
+                    if success:
+                        self._last_block_state = should_block
+                        self._last_applied_domains = current_domains
+                    else:
+                        logger.warning("Failed to update hosts file; state change will be retried on next check.")
+
+    def _calculate_sleep_interval(self) -> float:
+        """Calculates adaptive sleep interval for state worker loop to maximize CPU/battery efficiency."""
+        with self._state_lock:
+            state = self.scheduler.evaluate_state()
+            rem = state.get("remaining_seconds", 0)
+            status_str = state.get("state", "UNLOCKED")
+
+            # Active countdown sessions (Pomodoro, temporary bypass, temporary manual/selective lock)
+            if rem > 0:
+                return 1.0 if rem <= 3 else 2.0
+
+            # Indefinite lock or stable curfew without active countdown
+            if status_str in ("MANUAL_LOCK", "SELECTIVE_LOCK", "CURFEW"):
+                return 5.0
+
+            # Idle / Free time: sleep up to 15s to allow CPU deep C-states
+            return 15.0
 
     def _state_worker_loop(self):
-        """Periodic background loop that monitors curfew and timers."""
+        """Adaptive periodic background loop that monitors curfew and timers."""
         while self.running:
             try:
                 self._apply_current_state()
             except Exception as e:
                 logger.error(f"Error in state worker: {e}", exc_info=True)
-            time.sleep(2)
+
+            sleep_time = self._calculate_sleep_interval()
+            self._wake_event.wait(timeout=sleep_time)
+            self._wake_event.clear()
 
     def handle_client_request(self, raw_data: str) -> Dict[str, Any]:
         """Processes a single JSON command from the IPC client."""
@@ -202,8 +233,8 @@ class FocusDaemon:
 
         action = req.get("action", "status")
 
-        with self._lock:
-            if action == "status":
+        if action == "status":
+            with self._state_lock:
                 state = self.scheduler.evaluate_state()
                 return {
                     "status": "ok",
@@ -226,73 +257,89 @@ class FocusDaemon:
                     "version": self.config.get("version", "1.0.0")
                 }
 
-            elif action == "bypass":
+        elif action == "bypass":
+            with self._state_lock:
                 duration = int(req.get("duration_minutes", 15))
                 force = bool(req.get("force", False))
                 ok, msg = self.scheduler.request_bypass(duration, force=force)
                 self._save_state(self.scheduler.export_persistent_state())
-                self._apply_current_state(force=True)
-                return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
+            self._apply_current_state(force=True)
+            self._wake_event.set()
+            return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
 
-            elif action == "emergency_bypass":
+        elif action == "emergency_bypass":
+            with self._state_lock:
                 duration = int(req.get("duration_minutes", 15))
                 ok, msg = self.scheduler.request_bypass(duration, force=True)
                 self._save_state(self.scheduler.export_persistent_state())
-                self._apply_current_state(force=True)
-                return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
+            self._apply_current_state(force=True)
+            self._wake_event.set()
+            return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
 
-            elif action == "cancel_bypass":
+        elif action == "cancel_bypass":
+            with self._state_lock:
                 ok, msg = self.scheduler.cancel_bypass()
                 self._save_state(self.scheduler.export_persistent_state())
-                self._apply_current_state(force=True)
-                return {"status": "ok", "message": msg, "success": ok}
+            self._apply_current_state(force=True)
+            self._wake_event.set()
+            return {"status": "ok", "message": msg, "success": ok}
 
-            elif action == "lock":
+        elif action == "lock":
+            with self._state_lock:
                 duration = int(req.get("duration_minutes", 0))
                 ok, msg = self.scheduler.request_lock(duration)
                 self._save_state(self.scheduler.export_persistent_state())
-                self._apply_current_state(force=True)
-                return {"status": "ok", "message": msg, "success": ok}
+            self._apply_current_state(force=True)
+            self._wake_event.set()
+            return {"status": "ok", "message": msg, "success": ok}
 
-            elif action == "unlock":
+        elif action == "unlock":
+            with self._state_lock:
                 ok, msg = self.scheduler.request_unlock()
                 self._save_state(self.scheduler.export_persistent_state())
-                self._apply_current_state(force=True)
-                return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
+            self._apply_current_state(force=True)
+            self._wake_event.set()
+            return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
 
-            elif action == "selective_lock":
-                raw_domains = req.get("domains", [])
-                duration = int(req.get("duration_minutes", 15))
-                if not isinstance(raw_domains, list):
-                    return {"status": "error", "error": "'domains' must be a list of strings"}
+        elif action == "selective_lock":
+            raw_domains = req.get("domains", [])
+            duration = int(req.get("duration_minutes", 15))
+            if not isinstance(raw_domains, list):
+                return {"status": "error", "error": "'domains' must be a list of strings"}
 
-                valid_domains = [
-                    d.strip().lower() for d in raw_domains
-                    if isinstance(d, str) and is_valid_domain(d.strip())
-                ]
-                if not valid_domains:
-                    return {"status": "error", "error": "No valid domains provided"}
+            valid_domains = [
+                d.strip().lower() for d in raw_domains
+                if isinstance(d, str) and is_valid_domain(d.strip())
+            ]
+            if not valid_domains:
+                return {"status": "error", "error": "No valid domains provided"}
 
+            with self._state_lock:
                 ok, msg = self.scheduler.request_selective_lock(valid_domains, duration)
                 self._save_state(self.scheduler.export_persistent_state())
-                self._apply_current_state(force=True)
-                return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
+            self._apply_current_state(force=True)
+            self._wake_event.set()
+            return {"status": "ok" if ok else "denied", "message": msg, "success": ok}
 
-            elif action == "cancel_selective_lock":
+        elif action == "cancel_selective_lock":
+            with self._state_lock:
                 ok, msg = self.scheduler.cancel_selective_lock()
                 self._save_state(self.scheduler.export_persistent_state())
-                self._apply_current_state(force=True)
-                return {"status": "ok", "message": msg, "success": ok}
+            self._apply_current_state(force=True)
+            self._wake_event.set()
+            return {"status": "ok", "message": msg, "success": ok}
 
-            elif action == "get_config":
+        elif action == "get_config":
+            with self._state_lock:
                 return {"status": "ok", "config": self.config}
 
-            elif action == "save_config":
-                new_cfg = req.get("config")
-                if not isinstance(new_cfg, dict):
-                    return {"status": "error", "error": "Invalid config data (must be a dictionary)"}
+        elif action == "save_config":
+            new_cfg = req.get("config")
+            if not isinstance(new_cfg, dict):
+                return {"status": "error", "error": "Invalid config data (must be a dictionary)"}
 
-                # Security: Whitelist allowed config fields and validate types
+            # Security: Whitelist allowed config fields and validate types atomically under _state_lock
+            with self._state_lock:
                 merged_config = dict(self.config)
 
                 # 1. Blocked Domains
@@ -366,14 +413,17 @@ class FocusDaemon:
                     if ip6 in ("::1", "::"):
                         merged_config["redirect_ipv6"] = ip6
 
-                if self._save_config(merged_config):
-                    self._apply_current_state(force=True)
-                    return {"status": "ok", "message": "Configuración guardada y aplicada."}
-                else:
-                    return {"status": "error", "error": "No se pudo guardar la configuración en disco."}
+                saved = self._save_config(merged_config)
 
+            if saved:
+                self._apply_current_state(force=True)
+                self._wake_event.set()
+                return {"status": "ok", "message": "Configuración guardada y aplicada."}
             else:
-                return {"status": "error", "error": f"Unknown action '{action}'"}
+                return {"status": "error", "error": "No se pudo guardar la configuración en disco."}
+
+        else:
+            return {"status": "error", "error": f"Unknown action '{action}'"}
 
     def _client_handler_thread(self, conn: socket.socket):
         """Handles a connected Unix socket client connection with newline-delimited buffering."""
@@ -430,8 +480,10 @@ class FocusDaemon:
         while self.running:
             try:
                 conn, _ = self.server_socket.accept()
-                t = threading.Thread(target=self._client_handler_thread, args=(conn,), daemon=True)
-                t.start()
+                try:
+                    self._executor.submit(self._client_handler_thread, conn)
+                except Exception:
+                    conn.close()
             except socket.timeout:
                 continue
             except Exception as e:
@@ -454,15 +506,21 @@ class FocusDaemon:
             self.stop(clean_hosts=True)
 
     def stop(self, clean_hosts: bool = True):
-        """Cleans up sockets and restores hosts."""
-        with self._lock:
+        """Cleans up sockets, executor, and restores hosts."""
+        with self._state_lock:
             self.running = False
+            self._wake_event.set()
+            try:
+                self._executor.shutdown(wait=False, cancel_futures=True)
+            except Exception:
+                pass
             try:
                 self._save_state(self.scheduler.export_persistent_state())
             except Exception:
                 pass
 
-            if clean_hosts:
+        if clean_hosts:
+            with self._hosts_lock:
                 try:
                     self.hosts_mgr.remove_block()
                     logger.info("Removed Focus-Guard block from hosts on shutdown.")
@@ -477,6 +535,8 @@ class FocusDaemon:
         if os.path.exists(self.socket_path):
             try:
                 os.unlink(self.socket_path)
+            except OSError:
+                pass
             except Exception:
                 pass
         logger.info("Focus-Guard Daemon stopped cleanly.")

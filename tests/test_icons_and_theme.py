@@ -338,6 +338,7 @@ class TestIconsAndTheme(unittest.TestCase):
         mock_ipc.get_status.return_value = {"status": "error"}
         tray.refresh_status()
         self.assertEqual(tray.icon().cacheKey(), tray.icon_offline.cacheKey())
+        tray.poller.stop()
 
     def test_light_mode_contrast_and_stylesheet_tokens(self):
         """Validates WCAG AA contrast compliance and universal QLabel rules for Light Mode."""

@@ -52,6 +52,8 @@ class DomainsTab(QWidget):
     def update_icons(self, is_dark: bool | None = None):
         if is_dark is None:
             is_dark = self.is_dark_mode()
+        self._item_domain_map = None
+        self._last_rendered_theme = None
         if hasattr(self, "add_btn"):
             self.add_btn.setIcon(get_themed_icon("plus", is_dark, role="white", size=14))
         if hasattr(self, "domains_list") and self.blocked_domains:
@@ -59,6 +61,8 @@ class DomainsTab(QWidget):
 
     def retranslate_ui(self):
         """Refreshes all texts when language changes dynamically."""
+        self._item_domain_map = None
+        self._last_rendered_theme = None
         if hasattr(self, "domain_input"):
             self.domain_input.setPlaceholderText(t("domains.input_placeholder"))
         if hasattr(self, "add_btn"):
@@ -175,21 +179,13 @@ class DomainsTab(QWidget):
             self.domain_preview_lbl.setStyleSheet(f"font-size: 11px; color: {c['danger']}; font-weight: 600;")
             self.domain_preview_lbl.setText(t("domains.preview_invalid"))
 
-    def render_domains_list(self):
+    def _rebuild_domains_list(self):
+        """Builds all list widget items once."""
         self.domains_list.clear()
+        self._item_domain_map = {}
         total_cnt = len(self.blocked_domains)
-        filter_text = self.search_input.text().strip().lower() if hasattr(self, "search_input") else ""
-        filtered_domains = [d for d in self.blocked_domains if (not filter_text or filter_text in d.lower())]
-
-        if filter_text:
-            self.domains_count_lbl.setText(t("domains.header_filtered", filtered=len(filtered_domains), total=total_cnt))
-        else:
-            self.domains_count_lbl.setText(t("domains.header_count", count=total_cnt))
-
-        if hasattr(self, "search_input"):
-            self.search_input.setEnabled(total_cnt > 0)
-            self.search_input.setPlaceholderText(t("domains.search_empty") if total_cnt == 0 else t("domains.search_placeholder"))
         is_dark = self.is_dark_mode()
+        self._last_rendered_theme = is_dark
         c = get_theme_colors(is_dark)
         hover_bg = "#161B22" if is_dark else "#F6F8FA"
         sep_color = c["border_subtle"]
@@ -218,33 +214,48 @@ class DomainsTab(QWidget):
             item.setSizeHint(empty_box.sizeHint())
             self.domains_list.addItem(item)
             self.domains_list.setItemWidget(item, empty_box)
+            self._no_matches_item = None
             return
 
-        if not filtered_domains and filter_text:
-            item = QListWidgetItem()
-            lbl = QLabel(t("domains.search_no_matches"))
-            lbl.setStyleSheet(f"font-size: 11.5px; color: {muted_color}; padding: 20px; background: transparent;")
-            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            item.setSizeHint(QSize(0, 44))
-            self.domains_list.addItem(item)
-            self.domains_list.setItemWidget(item, lbl)
-            return
+        # Pre-create the no-matches item (hidden by default)
+        no_match = QListWidgetItem()
+        lbl = QLabel(t("domains.search_no_matches"))
+        lbl.setStyleSheet(f"font-size: 11.5px; color: {muted_color}; padding: 20px; background: transparent;")
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        no_match.setSizeHint(QSize(0, 44))
+        no_match.setHidden(True)
+        self.domains_list.addItem(no_match)
+        self.domains_list.setItemWidget(no_match, lbl)
+        self._no_matches_item = no_match
 
-        for domain in sorted(filtered_domains):
+        row_style = f"""
+            QFrame {{
+                background-color: transparent;
+                border-bottom: 1px solid {sep_color};
+                border-radius: 6px;
+                border-left: 3px solid transparent;
+            }}
+            QFrame:hover {{
+                background-color: {hover_bg};
+                border-left: 3px solid {accent_blue};
+            }}
+        """
+        pill_style = f"""
+            font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", monospace;
+            font-size: 10px;
+            font-weight: 600;
+            color: {muted_color};
+            background-color: {'rgba(110, 118, 129, 0.12)' if is_dark else 'rgba(175, 184, 193, 0.15)'};
+            border: 1px solid {c['border_color']};
+            border-radius: 4px;
+            padding: 2px 8px;
+        """
+
+        for domain in sorted(self.blocked_domains):
             item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, domain)
             row = QFrame()
-            row.setStyleSheet(f"""
-                QFrame {{
-                    background-color: transparent;
-                    border-bottom: 1px solid {sep_color};
-                    border-radius: 6px;
-                    border-left: 3px solid transparent;
-                }}
-                QFrame:hover {{
-                    background-color: {hover_bg};
-                    border-left: 3px solid {accent_blue};
-                }}
-            """)
+            row.setStyleSheet(row_style)
 
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(12, 5, 12, 5)
@@ -261,22 +272,11 @@ class DomainsTab(QWidget):
 
             row_layout.addStretch()
 
-            # Subtle routing pill to bridge the horizontal gap
             status_pill = QLabel(t("domains.pill_routing"))
-            status_pill.setStyleSheet(f"""
-                font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", monospace;
-                font-size: 10px;
-                font-weight: 600;
-                color: {muted_color};
-                background-color: {'rgba(110, 118, 129, 0.12)' if is_dark else 'rgba(175, 184, 193, 0.15)'};
-                border: 1px solid {c['border_color']};
-                border-radius: 4px;
-                padding: 2px 8px;
-            """)
+            status_pill.setStyleSheet(pill_style)
             status_pill.setToolTip(t("domains.pill_routing_tooltip"))
             row_layout.addWidget(status_pill)
 
-            # Elegant minimalist remove button with trash-2 icon
             del_btn = QPushButton()
             del_btn.setIcon(get_themed_icon("trash-2", is_dark, role="secondary", active_role="white", size=14))
             del_btn.setToolTip(t("domains.btn_remove_tooltip", domain=domain))
@@ -288,6 +288,46 @@ class DomainsTab(QWidget):
             item.setSizeHint(QSize(0, 46))
             self.domains_list.addItem(item)
             self.domains_list.setItemWidget(item, row)
+            self._item_domain_map[domain] = item
+
+    def render_domains_list(self):
+        total_cnt = len(self.blocked_domains)
+        filter_text = self.search_input.text().strip().lower() if hasattr(self, "search_input") else ""
+
+        if hasattr(self, "search_input"):
+            self.search_input.setEnabled(total_cnt > 0)
+            self.search_input.setPlaceholderText(t("domains.search_empty") if total_cnt == 0 else t("domains.search_placeholder"))
+
+        # Rebuild full widget tree only when domain list content or theme has changed
+        is_dark = self.is_dark_mode()
+        current_cached = getattr(self, "_item_domain_map", None)
+        last_theme = getattr(self, "_last_rendered_theme", None)
+        if current_cached is None or set(current_cached.keys()) != set(self.blocked_domains) or last_theme != is_dark:
+            self._rebuild_domains_list()
+
+        if total_cnt == 0:
+            self.domains_count_lbl.setText(t("domains.header_count", count=0))
+            return
+
+        visible_count = 0
+        for i in range(self.domains_list.count()):
+            item = self.domains_list.item(i)
+            domain = item.data(Qt.ItemDataRole.UserRole)
+            if domain is not None:
+                matches = (not filter_text) or (filter_text in domain.lower())
+                item.setHidden(not matches)
+                if matches:
+                    visible_count += 1
+
+        no_match_item = getattr(self, "_no_matches_item", None)
+        if no_match_item is not None:
+            no_match_item.setHidden(visible_count > 0 or not filter_text)
+
+        if filter_text:
+            self.domains_count_lbl.setText(t("domains.header_filtered", filtered=visible_count, total=total_cnt))
+        else:
+            self.domains_count_lbl.setText(t("domains.header_count", count=total_cnt))
+
 
     def on_add_domain_clicked(self):
         raw = self.domain_input.text()
