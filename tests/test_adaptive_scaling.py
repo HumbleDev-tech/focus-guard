@@ -12,10 +12,10 @@ from unittest.mock import MagicMock, patch
 from PyQt6.QtWidgets import QApplication, QScrollArea
 from PyQt6.QtCore import QRect, QSettings, Qt
 
-from client.settings_dialog import SettingsDialog
-from client.tabs.dashboard_tab import DashboardTab
-from client.tabs.selective_tab import SelectiveTab
-from client.ipc_client import FocusIPCClient
+from focus_guard.client.settings_dialog import SettingsDialog
+from focus_guard.client.tabs.dashboard_tab import DashboardTab
+from focus_guard.client.tabs.selective_tab import SelectiveTab
+from focus_guard.client.ipc_client import FocusIPCClient
 
 _app = QApplication.instance() or QApplication(sys.argv)
 

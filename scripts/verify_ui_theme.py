@@ -16,8 +16,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 
-from client.icons import get_themed_icon, get_pixmap
-from client.theme import get_theme_stylesheet
+from focus_guard.client.icons import get_themed_icon, get_pixmap
+from focus_guard.client.theme import get_theme_stylesheet
 
 
 

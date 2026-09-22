@@ -12,9 +12,9 @@ import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from daemon.focus_daemon import FocusDaemon
-from daemon.hosts_manager import HostsManager, BLOCK_START_DELIMITER, BLOCK_END_DELIMITER
-from client.ipc_client import FocusIPCClient
+from focus_guard.daemon.focus_daemon import FocusDaemon
+from focus_guard.daemon.hosts_manager import HostsManager, BLOCK_START_DELIMITER, BLOCK_END_DELIMITER
+from focus_guard.client.ipc_client import FocusIPCClient
 
 
 class TestAURPackagingCompliance(unittest.TestCase):
@@ -68,7 +68,18 @@ class TestAURPackagingCompliance(unittest.TestCase):
         """scripts/install.sh must symlink focus-guard-cli to /usr/bin/."""
         with open(self.install_sh, "r", encoding="utf-8") as f:
             content = f.read()
-        self.assertIn("ln -sf /opt/focus-guard/client/cli.py /usr/bin/focus-guard-cli", content)
+        self.assertTrue(
+            "ln -sf /opt/focus-guard/focus_guard/client/cli.py /usr/bin/focus-guard-cli" in content
+            or "ln -sf /opt/focus-guard/client/cli.py /usr/bin/focus-guard-cli" in content
+        )
+
+    def test_install_script_no_imperative_systemctl_in_pre_remove(self):
+        """focus-guard.install must not imperatively stop or disable services in pre_remove."""
+        with open(self.install_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        self.assertNotIn("systemctl stop focus-guard.service", content)
+        self.assertNotIn("systemctl disable focus-guard.service", content)
+
 
 
 class TestDaemonConcurrencyAndIPC(unittest.TestCase):

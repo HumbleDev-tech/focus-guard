@@ -11,12 +11,12 @@ from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from daemon.hosts_manager import HostsManager, is_valid_domain, HEADER_MARKER, FOOTER_MARKER
-from daemon.scheduler import StateScheduler
-from daemon.focus_daemon import FocusDaemon
-from client.ipc_client import FocusIPCClient
-from client.settings_dialog import sanitize_domain, is_autostart_enabled, set_autostart_enabled, USER_AUTOSTART_PATH, SYSTEM_AUTOSTART_PATH
-from client.main import get_instance_key
+from focus_guard.daemon.hosts_manager import HostsManager, is_valid_domain, HEADER_MARKER, FOOTER_MARKER
+from focus_guard.daemon.scheduler import StateScheduler
+from focus_guard.daemon.focus_daemon import FocusDaemon
+from focus_guard.client.ipc_client import FocusIPCClient
+from focus_guard.client.settings_dialog import sanitize_domain, is_autostart_enabled, set_autostart_enabled, USER_AUTOSTART_PATH, SYSTEM_AUTOSTART_PATH
+from focus_guard.client.main import get_instance_key
 
 
 class TestDomainSanitizerAndValidator(unittest.TestCase):

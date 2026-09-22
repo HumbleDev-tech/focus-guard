@@ -9,8 +9,8 @@ import unittest
 from PyQt6.QtWidgets import QApplication, QDialog, QPushButton, QTabWidget, QWidget
 from PyQt6.QtGui import QIcon, QPixmap
 
-from client.icons import get_icon, get_pixmap, get_themed_icon, get_svg_pixmap, ICONS_DIR
-from client.theme import (
+from focus_guard.client.icons import get_icon, get_pixmap, get_themed_icon, get_svg_pixmap, ICONS_DIR
+from focus_guard.client.theme import (
     get_theme_colors, get_theme_stylesheet, apply_dialog_theme,
     get_status_tokens, get_status_badge_style, STATUS_TOKENS
 )
@@ -77,7 +77,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertTrue(len(dlg.styleSheet()) > 0)
 
     def test_clear_icon_cache(self):
-        from client.icons import clear_icon_cache
+        from focus_guard.client.icons import clear_icon_cache
         icon = get_icon("shield", size=16)
         self.assertFalse(icon.isNull())
         clear_icon_cache()
@@ -98,9 +98,9 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertFalse(act_pm.isNull())
 
     def test_tab_is_dark_mode_inside_qtabwidget(self):
-        from client.tabs import DomainsTab, RulesTab, SelectiveTab, DashboardTab
-        from client.settings_dialog import SettingsDialog
-        from client.ipc_client import FocusIPCClient
+        from focus_guard.client.tabs import DomainsTab, RulesTab, SelectiveTab, DashboardTab
+        from focus_guard.client.settings_dialog import SettingsDialog
+        from focus_guard.client.ipc_client import FocusIPCClient
 
         class DummyIPC:
             def get_status(self): return {"status": "ok", "state": "FREE_TIME"}
@@ -154,7 +154,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertIn("#6639BA", style_light)
 
     def test_get_svg_pixmap_hidpi(self):
-        from client.icons import get_svg_pixmap
+        from focus_guard.client.icons import get_svg_pixmap
         icon_path = os.path.join(ICONS_DIR, "shield.svg")
         if not os.path.exists(icon_path):
             icon_path = os.path.join(os.path.dirname(__file__), "../resources/icons/shield.svg")
@@ -167,7 +167,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertEqual(pm.height(), 64)
 
     def test_confirm_dialog_error_handling(self):
-        from client.dialogs import ConfirmDomainRemovalDialog
+        from focus_guard.client.dialogs import ConfirmDomainRemovalDialog
         dlg = ConfirmDomainRemovalDialog(domain="facebook.com", reason_str="Curfew", phrase="unlock code")
         self.assertIsNotNone(dlg.input_field)
         self.assertFalse(dlg.input_field.property("error"))
@@ -183,7 +183,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertFalse(dlg.input_field.property("error"))
 
     def test_emergency_dialog_error_handling(self):
-        from client.dialogs import EmergencyPromptDialog
+        from focus_guard.client.dialogs import EmergencyPromptDialog
         dlg = EmergencyPromptDialog(phrase="emergency pass")
         self.assertIsNotNone(dlg.input_field)
         self.assertFalse(dlg.input_field.property("error"))
@@ -199,7 +199,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertFalse(dlg.input_field.property("error"))
 
     def test_domains_tab_batch_add(self):
-        from client.tabs import DomainsTab
+        from focus_guard.client.tabs import DomainsTab
         tab = DomainsTab(lambda: {}, lambda: {})
         tab.set_domains(["existing.com"])
 
@@ -223,7 +223,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertIn("single.com", tab.domain_preview_lbl.text())
 
     def test_selective_tab_batch_add(self):
-        from client.tabs import SelectiveTab
+        from focus_guard.client.tabs import SelectiveTab
         tab = SelectiveTab()
         tab.set_domains(["base.com"])
 
@@ -236,7 +236,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertIn("beta.com", tab.blocked_domains)
 
     def test_rules_tab_preset_chips_highlighting(self):
-        from client.tabs import RulesTab
+        from focus_guard.client.tabs import RulesTab
         from PyQt6.QtCore import QTime
         tab = RulesTab()
 
@@ -283,8 +283,8 @@ class TestIconsAndTheme(unittest.TestCase):
 
     def test_tray_status_icon_mapping(self):
         from unittest.mock import MagicMock
-        from client.tray import FocusTrayApplet
-        from client.ipc_client import FocusIPCClient
+        from focus_guard.client.tray import FocusTrayApplet
+        from focus_guard.client.ipc_client import FocusIPCClient
         mock_ipc = MagicMock(spec=FocusIPCClient)
         res_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../resources"))
 
@@ -355,7 +355,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertIn("QCheckBox#boldCheck {", light_css)
 
         # 2. DomainsTab live preview uses high-contrast light tokens
-        from client.tabs import DomainsTab
+        from focus_guard.client.tabs import DomainsTab
         tab_domains = DomainsTab(lambda: {}, lambda: {})
         tab_domains.is_dark_mode = lambda: False  # force light mode
 
@@ -368,7 +368,7 @@ class TestIconsAndTheme(unittest.TestCase):
         self.assertNotIn("#F85149", tab_domains.domain_preview_lbl.styleSheet())
 
         # 3. SelectiveTab summary uses high-contrast light tokens
-        from client.tabs import SelectiveTab
+        from focus_guard.client.tabs import SelectiveTab
         tab_sel = SelectiveTab()
         tab_sel.is_dark_mode = lambda: False  # force light mode
         tab_sel.set_domains(["site1.com", "site2.com"])

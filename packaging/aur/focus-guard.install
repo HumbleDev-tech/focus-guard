@@ -17,13 +17,8 @@ post_upgrade() {
 }
 
 pre_remove() {
-    if [ -d /run/systemd/system ] && systemctl is-active --quiet focus-guard.service 2>/dev/null; then
-        echo ":: Stopping Focus-Guard system daemon..."
-        systemctl stop focus-guard.service 2>/dev/null || true
-    fi
-    if [ -d /run/systemd/system ]; then
-        systemctl disable focus-guard.service 2>/dev/null || true
-    fi
+    echo ":: Ensure focus-guard.service is stopped and disabled before complete removal:"
+    echo "     sudo systemctl disable --now focus-guard.service"
 
     # Clean up /etc/hosts entries if left behind
     if [ -f /etc/hosts ] && grep -q "FOCUS-GUARD-BLOCK-START" /etc/hosts; then

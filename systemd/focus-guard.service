@@ -13,8 +13,10 @@ KillSignal=SIGTERM
 TimeoutStopSec=5
 
 # State & Runtime Directory Management
+RuntimeDirectory=focus-guard
+RuntimeDirectoryMode=0755
 StateDirectory=focus-guard
-ReadWritePaths=/etc/hosts /run /etc/focus-guard /var/lib/focus-guard
+ReadWritePaths=/etc/hosts /etc/focus-guard /var/lib/focus-guard
 
 # Security hardening
 ProtectSystem=strict

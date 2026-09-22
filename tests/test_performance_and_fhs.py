@@ -17,9 +17,9 @@ from unittest.mock import patch, MagicMock
 # Ensure project root is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from daemon import scheduler
-from client import icons
-from client.ipc_client import IPCClient
+from focus_guard.daemon import scheduler
+from focus_guard.client import icons
+from focus_guard.client.ipc_client import IPCClient
 
 
 class TestSchedulerBootTimeCache(unittest.TestCase):
@@ -90,18 +90,18 @@ class TestFHSStatePathResolution(unittest.TestCase):
         shutil.rmtree(self.temp_dir)
 
     def test_explicit_state_path_respected(self):
-        from daemon.focus_daemon import FocusDaemon
+        from focus_guard.daemon.focus_daemon import FocusDaemon
         explicit = os.path.join(self.temp_dir, "custom_state.json")
         d = FocusDaemon(config_path=self.cfg_file, state_path=explicit, dev_mode=True)
         self.assertEqual(d.state_path, explicit)
 
     def test_dev_mode_state_path(self):
-        from daemon.focus_daemon import FocusDaemon
+        from focus_guard.daemon.focus_daemon import FocusDaemon
         d = FocusDaemon(config_path=self.cfg_file, dev_mode=True)
         self.assertEqual(d.state_path, "/tmp/focus_guard_dev_state.json")
 
     def test_fhs_var_lib_path_resolution(self):
-        from daemon.focus_daemon import FocusDaemon
+        from focus_guard.daemon.focus_daemon import FocusDaemon
         with patch("os.path.exists") as mock_exists:
             # Simulate /var/lib exists, no legacy state
             def exists_side_effect(path):
@@ -116,7 +116,7 @@ class TestFHSStatePathResolution(unittest.TestCase):
             self.assertEqual(d.state_path, "/var/lib/focus-guard/state.json")
 
     def test_legacy_etc_state_migration(self):
-        from daemon.focus_daemon import FocusDaemon
+        from focus_guard.daemon.focus_daemon import FocusDaemon
         legacy_state = os.path.join(self.temp_dir, "state.json")
         with open(legacy_state, "w") as f:
             f.write('{"selective_is_indefinite": true, "selective_domains": ["youtube.com"]}')
@@ -147,21 +147,21 @@ class TestSearchDebounceTimers(unittest.TestCase):
         self.app = QApplication.instance() or QApplication(["test"])
 
     def test_domains_tab_search_debounce(self):
-        from client.tabs.domains_tab import DomainsTab
+        from focus_guard.client.tabs.domains_tab import DomainsTab
         tab = DomainsTab(lambda: {}, lambda: {})
         self.assertTrue(hasattr(tab, "_search_timer"))
         self.assertTrue(tab._search_timer.isSingleShot())
         self.assertEqual(tab._search_timer.interval(), 150)
 
     def test_selective_tab_search_debounce(self):
-        from client.tabs.selective_tab import SelectiveTab
+        from focus_guard.client.tabs.selective_tab import SelectiveTab
         tab = SelectiveTab()
         self.assertTrue(hasattr(tab, "_sel_search_timer"))
         self.assertTrue(tab._sel_search_timer.isSingleShot())
         self.assertEqual(tab._sel_search_timer.interval(), 150)
 
     def test_dashboard_tab_show_feedback(self):
-        from client.tabs.dashboard_tab import DashboardTab
+        from focus_guard.client.tabs.dashboard_tab import DashboardTab
         tab = DashboardTab()
         tab.show_feedback("Test feedback message", timeout_ms=50)
         self.assertEqual(tab.dash_feedback_lbl.text(), "Test feedback message")

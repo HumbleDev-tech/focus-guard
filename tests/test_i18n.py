@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from PyQt6.QtWidgets import QApplication
 
-from client.i18n import (
+from focus_guard.client.i18n import (
     TRANSLATIONS,
     t,
     get_configured_language_setting,

@@ -31,6 +31,11 @@ build() {
     python -m build --wheel --no-isolation
 }
 
+check() {
+    cd "$srcdir/$pkgname-$pkgver" 2>/dev/null || cd "$srcdir"
+    python -m unittest discover tests
+}
+
 package() {
     cd "$srcdir/$pkgname-$pkgver" 2>/dev/null || cd "$srcdir"
 
@@ -49,9 +54,13 @@ package() {
     install -Dm644 resources/focus-guard.desktop \
         "$pkgdir/usr/share/applications/focus-guard.desktop"
 
-    # Install scalable desktop vector icon
-    install -Dm644 resources/icon-active.svg \
+    # Install scalable desktop vector icon (official app brand)
+    install -Dm644 resources/focus-guard.svg \
         "$pkgdir/usr/share/icons/hicolor/scalable/apps/focus-guard.svg"
+
+    # Install application shared resources/icons for system-wide access
+    install -d "$pkgdir/usr/share/focus-guard/resources"
+    cp -r resources/* "$pkgdir/usr/share/focus-guard/resources/"
 
     # Install license
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

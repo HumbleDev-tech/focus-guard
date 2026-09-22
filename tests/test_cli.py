@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 import io
 import sys
-from client.cli import main, format_duration
+from focus_guard.client.cli import main, format_duration
 
 
 class TestFocusCLI(unittest.TestCase):
@@ -17,7 +17,7 @@ class TestFocusCLI(unittest.TestCase):
         self.assertEqual(format_duration(3600), "1h")
         self.assertEqual(format_duration(3665), "1h 1m 5s")
 
-    @patch("client.cli.FocusIPCClient")
+    @patch("focus_guard.client.cli.FocusIPCClient")
     def test_status_command(self, mock_ipc_cls):
         mock_ipc = mock_ipc_cls.return_value
         mock_ipc.get_status.return_value = {
@@ -41,7 +41,7 @@ class TestFocusCLI(unittest.TestCase):
                 self.assertIn("LOCKED", output)
                 self.assertIn("CURFEW", output)
 
-    @patch("client.cli.FocusIPCClient")
+    @patch("focus_guard.client.cli.FocusIPCClient")
     def test_lock_command(self, mock_ipc_cls):
         mock_ipc = mock_ipc_cls.return_value
         mock_ipc.lock_now.return_value = {"status": "ok"}
@@ -54,7 +54,7 @@ class TestFocusCLI(unittest.TestCase):
                 mock_ipc.lock_now.assert_called_once_with(duration_minutes=25)
                 self.assertIn("25 minutes", fake_out.getvalue())
 
-    @patch("client.cli.FocusIPCClient")
+    @patch("focus_guard.client.cli.FocusIPCClient")
     def test_bypass_command(self, mock_ipc_cls):
         mock_ipc = mock_ipc_cls.return_value
         mock_ipc.request_bypass.return_value = {"status": "ok"}
@@ -67,7 +67,7 @@ class TestFocusCLI(unittest.TestCase):
                 mock_ipc.request_bypass.assert_called_once_with(duration_minutes=15)
                 self.assertIn("15 minutes", fake_out.getvalue())
 
-    @patch("client.cli.FocusIPCClient")
+    @patch("focus_guard.client.cli.FocusIPCClient")
     def test_cancel_bypass_command(self, mock_ipc_cls):
         mock_ipc = mock_ipc_cls.return_value
         mock_ipc.cancel_bypass.return_value = {"status": "ok"}

@@ -24,13 +24,14 @@ dependencies = [
 ]
 
 [project.scripts]
-focus-guard-daemon = "daemon.focus_daemon:main"
-focus-guard-tray = "client.main:main"
-focus-guard-cli = "client.cli:main"
+focus-guard-daemon = "focus_guard.daemon.focus_daemon:main"
+focus-guard-tray = "focus_guard.client.main:main"
+focus-guard-cli = "focus_guard.client.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["daemon*", "client*", "config*", "resources*"]
+include = ["focus_guard*"]
 
 [tool.setuptools.package-data]
-"*" = ["resources/*.svg", "resources/icons/*.svg", "config/*.json"]
+"focus_guard" = ["resources/*.svg", "resources/icons/*.svg", "config/*.json"]
+

@@ -19,7 +19,7 @@ echo "2. Cleaning /etc/hosts blocks..."
 python3 -c "
 import sys; sys.path.insert(0, '/opt/focus-guard')
 try:
-    from daemon.hosts_manager import HostsManager
+    from focus_guard.daemon.hosts_manager import HostsManager
     HostsManager('/etc/hosts').remove_block()
     print('Hosts file cleaned via HostsManager.')
 except Exception:
@@ -38,7 +38,7 @@ rm -f /usr/bin/focus-guard-daemon /usr/bin/focus-guard-tray /usr/bin/focus-guard
 rm -f /usr/share/applications/focus-guard.desktop
 rm -f /usr/share/icons/hicolor/scalable/apps/focus-guard.svg
 rm -f /etc/xdg/autostart/focus-guard.desktop
-rm -f /run/focus-guard.sock
+rm -rf /run/focus-guard /run/focus-guard.sock
 rm -f /etc/focus-guard/state.json
 rm -rf /var/lib/focus-guard
 

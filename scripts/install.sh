@@ -12,20 +12,21 @@ SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "1. Installing files to /opt/focus-guard..."
 mkdir -p /opt/focus-guard
-cp -r "$SOURCE_DIR/daemon" /opt/focus-guard/
-cp -r "$SOURCE_DIR/client" /opt/focus-guard/
+cp -r "$SOURCE_DIR/focus_guard" /opt/focus-guard/
 cp -r "$SOURCE_DIR/resources" /opt/focus-guard/
 cp -r "$SOURCE_DIR/config" /opt/focus-guard/
+ln -sfn focus_guard/client /opt/focus-guard/client
+ln -sfn focus_guard/daemon /opt/focus-guard/daemon
 
 echo "2. Setting up executable binaries in /usr/bin..."
-chmod +x /opt/focus-guard/daemon/focus_daemon.py /opt/focus-guard/client/main.py /opt/focus-guard/client/cli.py
-ln -sf /opt/focus-guard/daemon/focus_daemon.py /usr/bin/focus-guard-daemon
-ln -sf /opt/focus-guard/client/main.py /usr/bin/focus-guard-tray
-ln -sf /opt/focus-guard/client/cli.py /usr/bin/focus-guard-cli
+chmod +x /opt/focus-guard/focus_guard/daemon/focus_daemon.py /opt/focus-guard/focus_guard/client/main.py /opt/focus-guard/focus_guard/client/cli.py
+ln -sf /opt/focus-guard/focus_guard/daemon/focus_daemon.py /usr/bin/focus-guard-daemon
+ln -sf /opt/focus-guard/focus_guard/client/main.py /usr/bin/focus-guard-tray
+ln -sf /opt/focus-guard/focus_guard/client/cli.py /usr/bin/focus-guard-cli
 
 echo "3. Installing icons and desktop files..."
 mkdir -p /usr/share/icons/hicolor/scalable/apps
-cp "$SOURCE_DIR/resources/icon-active.svg" /usr/share/icons/hicolor/scalable/apps/focus-guard.svg 2>/dev/null || true
+cp "$SOURCE_DIR/resources/focus-guard.svg" /usr/share/icons/hicolor/scalable/apps/focus-guard.svg 2>/dev/null || true
 mkdir -p /usr/share/applications
 cp "$SOURCE_DIR/resources/focus-guard.desktop" /usr/share/applications/focus-guard.desktop
 

@@ -21,12 +21,12 @@ from PyQt6.QtWidgets import QApplication, QWidget, QPushButton, QVBoxLayout
 from PyQt6.QtCore import Qt, QPoint, QEvent
 from PyQt6.QtGui import QHelpEvent
 
-from client.ipc_client import FocusIPCClient, IPCStatusPoller
-from client.settings_dialog import UniversalToolTipFilter
-from client.tabs.domains_tab import DomainsTab
-from client.tabs.selective_tab import SelectiveTab
-from daemon.focus_daemon import FocusDaemon
-from daemon.hosts_manager import HostsManager, BLOCK_START_DELIMITER, BLOCK_END_DELIMITER
+from focus_guard.client.ipc_client import FocusIPCClient, IPCStatusPoller
+from focus_guard.client.settings_dialog import UniversalToolTipFilter
+from focus_guard.client.tabs.domains_tab import DomainsTab
+from focus_guard.client.tabs.selective_tab import SelectiveTab
+from focus_guard.daemon.focus_daemon import FocusDaemon
+from focus_guard.daemon.hosts_manager import HostsManager, BLOCK_START_DELIMITER, BLOCK_END_DELIMITER
 
 
 class TestAsyncIPCStatusPoller(unittest.TestCase):
