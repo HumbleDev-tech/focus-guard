@@ -42,8 +42,11 @@ class TestAURPackagingCompliance(unittest.TestCase):
         with open(self.pkgbuild_path, "r", encoding="utf-8") as f:
             content = f.read()
         self.assertNotIn("config/config.default.json", content, "PKGBUILD references non-existent config.default.json")
-        self.assertIn("config/default_config.json", content, "PKGBUILD must reference config/default_config.json")
-        real_config = os.path.join(self.repo_root, "config/default_config.json")
+        self.assertTrue(
+            "focus_guard/config/default_config.json" in content or "config/default_config.json" in content,
+            "PKGBUILD must reference default_config.json"
+        )
+        real_config = os.path.join(self.repo_root, "focus_guard/config/default_config.json")
         self.assertTrue(os.path.exists(real_config), f"Target default config {real_config} does not exist")
 
     def test_install_script_delimiters_match_hosts_manager(self):

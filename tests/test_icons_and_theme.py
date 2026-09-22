@@ -6,6 +6,9 @@ import os
 import sys
 import unittest
 
+if "DISPLAY" not in os.environ and "WAYLAND_DISPLAY" not in os.environ:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
 from PyQt6.QtWidgets import QApplication, QDialog, QPushButton, QTabWidget, QWidget
 from PyQt6.QtGui import QIcon, QPixmap
 
@@ -59,7 +62,7 @@ class TestIconsAndTheme(unittest.TestCase):
 
     def test_stylesheet_generation(self):
         this_dir = os.path.dirname(os.path.realpath(__file__))
-        res_dir = os.path.abspath(os.path.join(this_dir, "../resources"))
+        res_dir = os.path.abspath(os.path.join(this_dir, "../focus_guard/resources"))
         qss_dark = get_theme_stylesheet(is_dark=True, resource_dir=res_dir)
         qss_light = get_theme_stylesheet(is_dark=False, resource_dir=res_dir)
 
@@ -157,7 +160,7 @@ class TestIconsAndTheme(unittest.TestCase):
         from focus_guard.client.icons import get_svg_pixmap
         icon_path = os.path.join(ICONS_DIR, "shield.svg")
         if not os.path.exists(icon_path):
-            icon_path = os.path.join(os.path.dirname(__file__), "../resources/icons/shield.svg")
+            icon_path = os.path.join(os.path.dirname(__file__), "../focus_guard/resources/icons/shield.svg")
 
         # Test with dpr=2.0
         pm = get_svg_pixmap(icon_path, size=32, dpr=2.0)
@@ -268,7 +271,7 @@ class TestIconsAndTheme(unittest.TestCase):
                 self.assertEqual(pill.objectName(), "presetChipSmall")
 
     def test_all_status_shield_svgs(self):
-        res_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../resources"))
+        res_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../focus_guard/resources"))
         required_shields = [
             "icon-active.svg", "icon-selective.svg", "icon-curfew.svg",
             "icon-boot.svg", "icon-bypass.svg", "icon-idle.svg",
@@ -286,7 +289,7 @@ class TestIconsAndTheme(unittest.TestCase):
         from focus_guard.client.tray import FocusTrayApplet
         from focus_guard.client.ipc_client import FocusIPCClient
         mock_ipc = MagicMock(spec=FocusIPCClient)
-        res_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../resources"))
+        res_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../focus_guard/resources"))
 
         tray = FocusTrayApplet(mock_ipc, res_dir)
 
@@ -342,7 +345,7 @@ class TestIconsAndTheme(unittest.TestCase):
 
     def test_light_mode_contrast_and_stylesheet_tokens(self):
         """Validates WCAG AA contrast compliance and universal QLabel rules for Light Mode."""
-        res_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../resources"))
+        res_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../focus_guard/resources"))
         light_css = get_theme_stylesheet(is_dark=False, resource_dir=res_dir)
         dark_css = get_theme_stylesheet(is_dark=True, resource_dir=res_dir)
 

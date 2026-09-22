@@ -9,6 +9,9 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+if "DISPLAY" not in os.environ and "WAYLAND_DISPLAY" not in os.environ:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
 from PyQt6.QtWidgets import QApplication, QScrollArea
 from PyQt6.QtCore import QRect, QSettings, Qt
 
@@ -33,7 +36,7 @@ class TestAdaptiveScaling(unittest.TestCase):
         self.mock_ipc = MagicMock(spec=FocusIPCClient)
         self.mock_ipc.get_status.return_value = {"status": "ok", "state": "FREE"}
         self.mock_ipc.get_config.return_value = {"status": "ok", "config": {}}
-        self.resource_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../resources"))
+        self.resource_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../focus_guard/resources"))
 
         # Clear any stored test window geometry
         settings = QSettings("FocusGuard", "FocusGuardTray")
@@ -109,23 +112,23 @@ class TestAdaptiveScaling(unittest.TestCase):
 
         with patch.object(SettingsDialog, "screen", return_value=mock_screen_1080):
             dlg1 = SettingsDialog(ipc_client=self.mock_ipc, resource_dir=self.resource_dir)
-            dlg1.resize(850, 710)
+            dlg1.resize(750, 600)
             dlg1.save_current_geometry()
             dlg1.close()
 
-        # Reopening on same screen should restore 850x710
+        # Reopening on same screen should restore 750x600
         with patch.object(SettingsDialog, "screen", return_value=mock_screen_1080):
             dlg2 = SettingsDialog(ipc_client=self.mock_ipc, resource_dir=self.resource_dir)
-            self.assertEqual(dlg2.width(), 850)
-            self.assertEqual(dlg2.height(), 710)
+            self.assertEqual(dlg2.width(), 750)
+            self.assertEqual(dlg2.height(), 600)
             dlg2.close()
 
-        # Reopening on smaller 1024x600 screen should safely discard oversized saved geometry and adapt
-        mock_screen_small = MockScreen(0, 0, 1024, 600)
+        # Reopening on smaller screen should safely discard oversized saved geometry and adapt
+        mock_screen_small = MockScreen(0, 0, 1024, 550)
         with patch.object(SettingsDialog, "screen", return_value=mock_screen_small):
             dlg3 = SettingsDialog(ipc_client=self.mock_ipc, resource_dir=self.resource_dir)
-            # Must not be 850x710 because height 710 > available 600
-            self.assertLessEqual(dlg3.height(), 600)
+            # Must not be 750x600 because height 600 > available 550
+            self.assertLessEqual(dlg3.height(), 550)
             self.assertLessEqual(dlg3.width(), 1024)
             dlg3.close()
 

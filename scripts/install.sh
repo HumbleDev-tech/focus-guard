@@ -13,8 +13,8 @@ SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 echo "1. Installing files to /opt/focus-guard..."
 mkdir -p /opt/focus-guard
 cp -r "$SOURCE_DIR/focus_guard" /opt/focus-guard/
-cp -r "$SOURCE_DIR/resources" /opt/focus-guard/
-cp -r "$SOURCE_DIR/config" /opt/focus-guard/
+ln -sfn focus_guard/resources /opt/focus-guard/resources
+ln -sfn focus_guard/config /opt/focus-guard/config
 ln -sfn focus_guard/client /opt/focus-guard/client
 ln -sfn focus_guard/daemon /opt/focus-guard/daemon
 
@@ -26,14 +26,14 @@ ln -sf /opt/focus-guard/focus_guard/client/cli.py /usr/bin/focus-guard-cli
 
 echo "3. Installing icons and desktop files..."
 mkdir -p /usr/share/icons/hicolor/scalable/apps
-cp "$SOURCE_DIR/resources/focus-guard.svg" /usr/share/icons/hicolor/scalable/apps/focus-guard.svg 2>/dev/null || true
+cp "$SOURCE_DIR/focus_guard/resources/focus-guard.svg" /usr/share/icons/hicolor/scalable/apps/focus-guard.svg 2>/dev/null || true
 mkdir -p /usr/share/applications
-cp "$SOURCE_DIR/resources/focus-guard.desktop" /usr/share/applications/focus-guard.desktop
+cp "$SOURCE_DIR/focus_guard/resources/focus-guard.desktop" /usr/share/applications/focus-guard.desktop
 
 echo "4. Setting up configuration in /etc/focus-guard..."
 mkdir -p /etc/focus-guard
 if [ ! -f /etc/focus-guard/config.json ]; then
-  cp "$SOURCE_DIR/config/default_config.json" /etc/focus-guard/config.json
+  cp "$SOURCE_DIR/focus_guard/config/default_config.json" /etc/focus-guard/config.json
   echo "   Default config copied to /etc/focus-guard/config.json"
 else
   echo "   Preserving existing /etc/focus-guard/config.json"
@@ -55,4 +55,4 @@ echo "Status of Daemon Service:"
 systemctl status focus-guard.service --no-pager
 echo ""
 echo "To launch the tray applet now as your normal user, run:"
-echo "   python3 /opt/focus-guard/client/main.py &"
+echo "   focus-guard-tray &"

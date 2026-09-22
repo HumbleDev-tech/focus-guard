@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import logging
 import subprocess
+import threading
 from typing import List, Set, Optional
 
 logger = logging.getLogger("focus-guard.hosts")
@@ -26,16 +27,20 @@ CANARY_DOH_DOMAINS = [
 
 
 def _flush_dns_cache():
-    """Flushes local DNS caches via systemd-resolved (resolvectl) non-blockingly if running as root."""
-    try:
-        if hasattr(os, "geteuid") and os.geteuid() == 0 and shutil.which("resolvectl"):
-            subprocess.Popen(
-                ["resolvectl", "flush-caches", "--no-ask-password"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-    except Exception:
-        pass
+    """Flushes local DNS caches via systemd-resolved (resolvectl) non-blockingly without leaking zombies."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and shutil.which("resolvectl"):
+        def _runner():
+            try:
+                subprocess.run(
+                    ["resolvectl", "flush-caches", "--no-ask-password"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5
+                )
+            except Exception:
+                pass
+
+        threading.Thread(target=_runner, daemon=True, name="dns_flush_worker").start()
 
 # Sibling domain expansions for complete coverage
 DOMAIN_SIBLINGS = {

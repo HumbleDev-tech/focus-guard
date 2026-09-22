@@ -12,6 +12,7 @@ import struct
 import logging
 import argparse
 import threading
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, Optional, Tuple
 
@@ -112,22 +113,41 @@ class FocusDaemon:
             "redirect_ipv6": "::1"
         }
 
-    def _save_config(self, new_config: Dict[str, Any]) -> bool:
-        """Saves updated configuration to disk safely."""
-        with self._state_lock:
-            try:
-                cfg_dir = os.path.dirname(os.path.abspath(self.config_path))
-                os.makedirs(cfg_dir, exist_ok=True)
+    @staticmethod
+    def _atomic_json_dump(target_path: str, data: Dict[str, Any], mode: int = 0o644) -> bool:
+        """Atomically writes JSON data to disk using a temporary file, fsync, and os.replace."""
+        target_dir = os.path.dirname(os.path.abspath(target_path))
+        os.makedirs(target_dir, exist_ok=True)
+        temp_file = None
+        try:
+            with tempfile.NamedTemporaryFile("w", dir=target_dir, delete=False, encoding="utf-8") as tmp:
+                temp_file = tmp.name
+                json.dump(data, tmp, indent=2, ensure_ascii=False)
+                tmp.flush()
+                os.fsync(tmp.fileno())
 
-                with open(self.config_path, "w", encoding="utf-8") as f:
-                    json.dump(new_config, f, indent=2, ensure_ascii=False)
-                
+            os.chmod(temp_file, mode)
+            os.replace(temp_file, target_path)
+            return True
+        except Exception as e:
+            if temp_file and os.path.exists(temp_file):
+                try:
+                    os.unlink(temp_file)
+                except Exception:
+                    pass
+            logger.error(f"Atomic write failed for {target_path}: {e}")
+            return False
+
+    def _save_config(self, new_config: Dict[str, Any]) -> bool:
+        """Saves updated configuration to disk safely with atomic replacement."""
+        with self._state_lock:
+            if self._atomic_json_dump(self.config_path, new_config, mode=0o644):
                 self.config = new_config
                 self.scheduler.update_config(new_config)
                 logger.info(f"Configuration successfully updated in {self.config_path}")
                 return True
-            except Exception as e:
-                logger.error(f"Failed to save configuration: {e}")
+            else:
+                logger.error(f"Failed to save configuration to {self.config_path}")
                 return False
 
     def _load_state(self) -> Dict[str, Any]:
@@ -144,17 +164,13 @@ class FocusDaemon:
             return {}
 
     def _save_state(self, state_dict: Dict[str, Any]) -> bool:
-        """Saves persistent runtime state to disk safely."""
+        """Saves persistent runtime state to disk safely with atomic replacement."""
         with self._state_lock:
-            try:
-                state_dir = os.path.dirname(os.path.abspath(self.state_path))
-                os.makedirs(state_dir, exist_ok=True)
-                with open(self.state_path, "w", encoding="utf-8") as f:
-                    json.dump(state_dict, f, indent=2, ensure_ascii=False)
+            if self._atomic_json_dump(self.state_path, state_dict, mode=0o600):
                 logger.debug(f"Saved persistent state to {self.state_path}")
                 return True
-            except Exception as e:
-                logger.error(f"Failed to save persistent state to {self.state_path}: {e}")
+            else:
+                logger.error(f"Failed to save persistent state to {self.state_path}")
                 return False
 
     def _apply_current_state(self, force: bool = False):
@@ -237,12 +253,15 @@ class FocusDaemon:
 
         # Security check via SO_PEERCRED on Linux:
         # Protect privileged mutating actions against non-interactive system accounts (UID 1-999)
-        if peer_cred is not None:
-            pid, uid, gid = peer_cred
-            privileged_actions = {"save_config", "emergency_bypass", "unlock", "lock", "selective_lock"}
-            if action in privileged_actions and 0 < uid < 1000:
-                logger.warning(f"[SECURITY] Denied privileged action '{action}' from system UID {uid} (PID {pid})")
-                return {"status": "error", "error": f"Access denied: system UID {uid} not permitted to perform '{action}'"}
+        # and record security audit log for all authorized mutating actions.
+        privileged_actions = {"save_config", "emergency_bypass", "unlock", "lock", "selective_lock"}
+        if action in privileged_actions:
+            if peer_cred is not None:
+                pid, uid, gid = peer_cred
+                if 0 < uid < 1000:
+                    logger.warning(f"[SECURITY] Denied privileged action '{action}' from system UID {uid} (PID {pid})")
+                    return {"status": "error", "error": f"Access denied: system UID {uid} not permitted to perform '{action}'"}
+                logger.info(f"[SECURITY AUDIT] Privileged action '{action}' authorized for UID {uid} (PID {pid})")
 
         if action == "status":
             with self._state_lock:
