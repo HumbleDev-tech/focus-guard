@@ -35,7 +35,7 @@ jobs:
           tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
           sudo install -m 755 /tmp/nfpm /usr/local/bin/nfpm
 
-      - name: Validate .deb and .rpm packaging
+      - name: Validate .deb, .rpm, and Arch packages
         run: |
           export VERSION="0.0.0-ci"
           mkdir -p build/stage dist
@@ -46,7 +46,9 @@ jobs:
             build/stage/focus_guard/client/main.py \
             build/stage/focus_guard/client/cli.py \
             packaging/nfpm-postinstall.sh \
-            packaging/nfpm-preremove.sh
+            packaging/nfpm-preremove.sh \
+            packaging/nfpm-preremove-arch.sh
           nfpm package --config nfpm.yaml --packager deb --target "dist/focus-guard_${VERSION}_all.deb"
           nfpm package --config nfpm.yaml --packager rpm --target "dist/focus-guard-${VERSION}-1.noarch.rpm"
+          nfpm package --config nfpm.yaml --packager archlinux --target "dist/focus-guard-${VERSION}-1-any.pkg.tar.zst"
           ls -lh dist/

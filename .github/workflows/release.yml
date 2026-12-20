@@ -41,7 +41,7 @@ jobs:
             build/stage/focus_guard/daemon/focus_daemon.py \
             build/stage/focus_guard/client/main.py \
             build/stage/focus_guard/client/cli.py
-          chmod 755 packaging/nfpm-postinstall.sh packaging/nfpm-preremove.sh
+          chmod 755 packaging/nfpm-postinstall.sh packaging/nfpm-preremove.sh packaging/nfpm-preremove-arch.sh
 
       - name: Install nFPM
         run: |
@@ -50,11 +50,12 @@ jobs:
           tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
           sudo install -m 755 /tmp/nfpm /usr/local/bin/nfpm
 
-      - name: Build .deb and .rpm packages
+      - name: Build .deb, .rpm, and Arch packages
         run: |
           nfpm package --config nfpm.yaml --packager deb --target "dist/focus-guard_${VERSION}_all.deb"
           nfpm package --config nfpm.yaml --packager rpm --target "dist/focus-guard-${VERSION}-1.noarch.rpm"
-          (cd dist && sha256sum *.deb *.rpm > sha256sums.txt)
+          nfpm package --config nfpm.yaml --packager archlinux --target "dist/focus-guard-${VERSION}-1-any.pkg.tar.zst"
+          (cd dist && sha256sum *.deb *.rpm *.pkg.tar.zst > sha256sums.txt)
           ls -la dist/
 
       - name: Publish GitHub Release

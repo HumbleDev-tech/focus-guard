@@ -18,30 +18,23 @@ Focus-Guard pairs a privileged `systemd` daemon (writing delimited `0.0.0.0` / `
 
 ## Installation
 
-### Arch Linux / CachyOS (AUR — auto-updates via `paru -Syu` / `yay -Syu`)
+Download the latest package for your distro from [GitHub Releases](https://github.com/HumbleDev-tech/focus-guard/releases):
 
 ```bash
-paru -S focus-guard
-# or: yay -S focus-guard
-sudo systemctl enable --now focus-guard.service
-```
+# Arch Linux / CachyOS
+sudo pacman -U ./focus-guard-*-any.pkg.tar.zst
 
-Launch from your app menu or run `focus-guard-tray &`.
-
-### Debian / Ubuntu / Fedora (GitHub Releases)
-
-Download the latest `.deb` or `.rpm` from [GitHub Releases](https://github.com/HumbleDev-tech/focus-guard/releases):
-
-```bash
 # Debian / Ubuntu
 sudo apt install ./focus-guard_*_all.deb
 
 # Fedora
 sudo dnf install ./focus-guard-*.noarch.rpm
 
-# Then enable the daemon
+# Then enable and start the daemon
 sudo systemctl enable --now focus-guard.service
 ```
+
+Launch from your app menu or run `focus-guard-tray &`.
 
 ### From Source (dev mode or manual install)
 
@@ -113,12 +106,12 @@ Browsers with DoH / Secure DNS bypass `/etc/hosts`. To ensure reliable blocking:
 - **Delimited `/etc/hosts` block:** Only manages entries inside `### FOCUS-GUARD-BLOCK-START - DO NOT EDIT MANUALLY ###` and `### FOCUS-GUARD-BLOCK-END ###`.
 - **Cooperative friction model:** The daemon runs as `root` with `systemd` hardening and rejects system UIDs (`1–999`), verifies the emergency phrase server-side for `emergency_bypass`, and exposes no network ports. Because it is designed for personal focus rather than hostile-user lockdown, your own desktop user can still modify configuration via the socket or CLI.
 
-## Automated Releases (GitHub Actions + AUR)
+## Automated Releases (GitHub Actions)
 
 Pushing a version tag (`git tag v1.0.1 && git push --tags`) triggers [.github/workflows/release.yml](.github/workflows/release.yml):
 1. Runs the unit test suite (`QT_QPA_PLATFORM=offscreen`).
-2. Builds `.deb` and `.rpm` packages with `nFPM` and publishes a GitHub Release with `sha256sums.txt`.
-3. If the `AUR_SSH_PRIVATE_KEY` repository secret is configured (with the matching public key added to your `aur.archlinux.org` account), computes the real tarball SHA256, updates `PKGBUILD` and `.SRCINFO`, and pushes the release to AUR automatically.
+2. Builds `.pkg.tar.zst` (Arch/CachyOS), `.deb` (Debian/Ubuntu), and `.rpm` (Fedora) packages with `nFPM` and publishes a GitHub Release with `sha256sums.txt`.
+3. Optionally updates AUR if the `AUR_SSH_PRIVATE_KEY` repository secret is configured (otherwise skipped cleanly).
 
 ## License
 
