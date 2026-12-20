@@ -1,125 +1,78 @@
-"""
-Focus-Guard Confirm Domain Removal Dialog
-Friction modal to prevent impulsive deletion of blocked sites during active protection.
-"""
+"""Focus-Guard Confirm Domain Removal Dialog."""
 
 from PyQt6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
-    QFrame, QApplication
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit
 )
-from PyQt6.QtCore import Qt, QTimer
-
-from focus_guard.client.theme import apply_dialog_theme
-from focus_guard.client.icons import get_themed_icon
-from focus_guard.client.i18n import t
+from PyQt6.QtGui import QIcon
 
 
 class ConfirmDomainRemovalDialog(QDialog):
-    """Friction modal to prevent impulsive deletion of blocked sites during active protection."""
+    """Friction modal requiring the user to type the confirmation phrase while blocking."""
+
     def __init__(self, domain: str, reason_str: str, phrase: str, parent=None):
         super().__init__(parent)
         self.domain = domain
         self.phrase = phrase.strip()
         self.confirmed = False
 
-        self.setWindowTitle(t("dialog.confirm_removal_title"))
-        self.setMinimumWidth(440)
-        apply_dialog_theme(self)
+        self.setWindowTitle("Confirm Site Removal")
+        self.setMinimumWidth(420)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
+        layout.setSpacing(10)
 
-        title = QLabel(t("dialog.confirm_removal_header"))
-        title.setObjectName("sectionHeader")
-        layout.addWidget(title)
-
-        desc = QLabel(t("dialog.confirm_removal_desc", reason=reason_str, domain=self.domain))
-        desc.setObjectName("cardDesc")
+        desc = QLabel(f"Protection is active ({reason_str}). Remove '{self.domain}' from the blocklist?")
         desc.setWordWrap(True)
         layout.addWidget(desc)
 
         if self.phrase:
-            instruction = QLabel(t("dialog.confirm_removal_instruction"))
-            instruction.setObjectName("fieldLabel")
-            instruction.setWordWrap(True)
-            layout.addWidget(instruction)
+            prompt = QLabel("Type the confirmation phrase below to continue:")
+            prompt.setWordWrap(True)
+            layout.addWidget(prompt)
 
-            phrase_container = QFrame()
-            phrase_container.setObjectName("innerCard")
-            phrase_box_layout = QHBoxLayout(phrase_container)
-            phrase_box_layout.setContentsMargins(10, 6, 8, 6)
-            phrase_box_layout.setSpacing(10)
-
-            phrase_box = QLabel(self.phrase)
-            phrase_box.setObjectName("codePhrase")
-            phrase_box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
-            phrase_box_layout.addWidget(phrase_box)
-
-            phrase_box_layout.addStretch()
-
-            self.copy_btn = QPushButton(t("dialog.confirm_removal_btn_copy"))
-            self.copy_btn.setObjectName("secondaryBtn")
-            self.copy_btn.setIcon(get_themed_icon("copy", role="secondary", size=14))
-            self.copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.copy_btn.setToolTip(t("dialog.confirm_removal_btn_copy"))
-            self.copy_btn.clicked.connect(self.on_copy_phrase)
-            phrase_box_layout.addWidget(self.copy_btn)
-
-            layout.addWidget(phrase_container)
+            phrase_lbl = QLabel(self.phrase)
+            font = phrase_lbl.font()
+            font.setBold(True)
+            phrase_lbl.setFont(font)
+            phrase_lbl.setWordWrap(True)
+            layout.addWidget(phrase_lbl)
 
             self.input_field = QLineEdit()
-            self.input_field.setPlaceholderText(t("dialog.confirm_removal_input_placeholder"))
+            self.input_field.setPlaceholderText("Type the phrase exactly...")
             self.input_field.returnPressed.connect(self.on_confirm)
-            self.input_field.textChanged.connect(self._clear_input_error)
+            self.input_field.textChanged.connect(lambda: self.error_lbl.setText(""))
             layout.addWidget(self.input_field)
+
+            self.error_lbl = QLabel("")
+            layout.addWidget(self.error_lbl)
         else:
             self.input_field = None
+            self.error_lbl = None
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
 
-        cancel_btn = QPushButton(t("dialog.confirm_removal_btn_cancel"))
-        cancel_btn.setObjectName("secondaryBtn")
-        cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel_btn = QPushButton("Cancel")
         cancel_btn.clicked.connect(self.reject)
         btn_row.addWidget(cancel_btn)
 
-        del_btn = QPushButton(t("dialog.confirm_removal_btn_delete", domain=self.domain))
-        del_btn.setObjectName("dangerBtn")
-        del_btn.setIcon(get_themed_icon("trash-2", role="white", size=14))
-        del_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        del_btn = QPushButton(QIcon.fromTheme("edit-delete"), f"Remove {self.domain}")
         del_btn.clicked.connect(self.on_confirm)
         btn_row.addWidget(del_btn)
 
         layout.addLayout(btn_row)
 
-    def on_copy_phrase(self):
-        QApplication.clipboard().setText(self.phrase)
-        if hasattr(self, "copy_btn"):
-            self.copy_btn.setText(t("dialog.confirm_removal_copied"))
-            QTimer.singleShot(2000, lambda: self.copy_btn.setText(t("dialog.confirm_removal_btn_copy")))
-        if hasattr(self, "input_field") and self.input_field:
-            self.input_field.setFocus()
-
-    def _clear_input_error(self):
-        if self.input_field and self.input_field.property("error"):
-            self.input_field.setProperty("error", False)
-            self.input_field.style().unpolish(self.input_field)
-            self.input_field.style().polish(self.input_field)
-
     def on_confirm(self):
-        if self.input_field:
-            entered = self.input_field.text().strip().lower()
-            if entered == self.phrase.lower():
-                self.confirmed = True
-                self.accept()
-            else:
-                self.input_field.setProperty("error", True)
-                self.input_field.style().unpolish(self.input_field)
-                self.input_field.style().polish(self.input_field)
-                self.input_field.selectAll()
-        else:
+        if self.input_field is None:
             self.confirmed = True
             self.accept()
+            return
 
+        if self.input_field.text().strip().lower() == self.phrase.lower():
+            self.confirmed = True
+            self.accept()
+        else:
+            if self.error_lbl is not None:
+                self.error_lbl.setText("Phrase does not match.")
+            self.input_field.selectAll()
+            self.input_field.setFocus()

@@ -14,7 +14,7 @@
   "bypasses": {
     "enabled": true,
     "allow_during_curfew": false,
-    "emergency_phrase": "necesito desbloqueo de emergencia"
+    "emergency_phrase": "i need an emergency unlock"
   },
   "blocked_domains": [
     "x.com",
@@ -31,5 +31,5 @@
     "9gag.com"
   ],
   "redirect_ipv4": "0.0.0.0",
-  "redirect_ipv6": "::1"
+  "redirect_ipv6": "::"
 }

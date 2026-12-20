@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PyQt6 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pyqt6 python3-pyqt6.qtsvg
+
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 -m unittest discover tests -v
+
+  package-check:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nFPM
+        run: |
+          NFPM_VER="2.49.2"
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VER}/nfpm_${NFPM_VER}_Linux_x86_64.tar.gz" -o /tmp/nfpm.tar.gz
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          sudo install -m 755 /tmp/nfpm /usr/local/bin/nfpm
+
+      - name: Validate .deb and .rpm packaging
+        run: |
+          export VERSION="0.0.0-ci"
+          mkdir -p build/stage dist
+          cp -r focus_guard build/stage/focus_guard
+          find build/stage -name "__pycache__" -type d -exec rm -rf {} +
+          chmod 755 \
+            build/stage/focus_guard/daemon/focus_daemon.py \
+            build/stage/focus_guard/client/main.py \
+            build/stage/focus_guard/client/cli.py \
+            packaging/nfpm-postinstall.sh \
+            packaging/nfpm-preremove.sh
+          nfpm package --config nfpm.yaml --packager deb --target "dist/focus-guard_${VERSION}_all.deb"
+          nfpm package --config nfpm.yaml --packager rpm --target "dist/focus-guard-${VERSION}-1.noarch.rpm"
+          ls -lh dist/

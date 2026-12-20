@@ -1,0 +1,72 @@
+name: "focus-guard"
+arch: "all"
+platform: "linux"
+version: "${VERSION}"
+release: "1"
+section: "utils"
+priority: "optional"
+maintainer: "Focus-Guard Contributors <dev@focus-guard.local>"
+description: "System-level website blocker and focus regulator for Linux (KDE Plasma 6 / Wayland)"
+homepage: "https://github.com/HumbleDev-tech/focus-guard"
+license: "MIT"
+
+overrides:
+  deb:
+    depends:
+      - python3
+      - python3-pyqt6
+      - python3-pyqt6.qtsvg
+      - systemd
+  rpm:
+    depends:
+      - python3
+      - python3-pyqt6
+      - qt6-qtsvg
+      - systemd
+
+contents:
+  - src: ./build/stage/focus_guard
+    dst: /usr/share/focus-guard/focus_guard
+    type: tree
+
+  - src: /usr/share/focus-guard/focus_guard/daemon/focus_daemon.py
+    dst: /usr/bin/focus-guard-daemon
+    type: symlink
+
+  - src: /usr/share/focus-guard/focus_guard/client/main.py
+    dst: /usr/bin/focus-guard-tray
+    type: symlink
+
+  - src: /usr/share/focus-guard/focus_guard/client/cli.py
+    dst: /usr/bin/focus-guard-cli
+    type: symlink
+
+  - src: ./systemd/focus-guard.service
+    dst: /usr/lib/systemd/system/focus-guard.service
+    file_info:
+      mode: 0644
+
+  - src: ./focus_guard/config/default_config.json
+    dst: /etc/focus-guard/config.json
+    type: config|noreplace
+    file_info:
+      mode: 0644
+
+  - src: ./focus_guard/resources/focus-guard.desktop
+    dst: /usr/share/applications/focus-guard.desktop
+    file_info:
+      mode: 0644
+
+  - src: ./focus_guard/resources/focus-guard.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/focus-guard.svg
+    file_info:
+      mode: 0644
+
+  - src: ./LICENSE
+    dst: /usr/share/licenses/focus-guard/LICENSE
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: ./packaging/nfpm-postinstall.sh
+  preremove: ./packaging/nfpm-preremove.sh

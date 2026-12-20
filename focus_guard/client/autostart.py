@@ -16,20 +16,15 @@ def _resolve_exec_command() -> str:
     """Finds the best command to launch the tray applet."""
     if shutil.which("focus-guard-tray"):
         return "focus-guard-tray"
-    opt_main = "/opt/focus-guard/client/main.py"
-    if os.path.exists(opt_main):
-        return f"python3 {opt_main}"
+    pkg_main = "/usr/share/focus-guard/focus_guard/client/main.py"
+    if os.path.exists(pkg_main):
+        return f"python3 {pkg_main}"
     curr_main = os.path.abspath(os.path.join(os.path.dirname(__file__), "main.py"))
     return f"python3 {curr_main}"
 
 
 def _resolve_icon_entry() -> str:
     """Finds the best icon reference for the desktop file."""
-    if os.path.exists("/usr/share/icons/hicolor/scalable/apps/focus-guard.svg"):
-        return "focus-guard"
-    opt_icon = "/opt/focus-guard/resources/icon-active.svg"
-    if os.path.exists(opt_icon):
-        return opt_icon
     return "focus-guard"
 
 
@@ -58,9 +53,7 @@ def set_autostart_enabled(enabled: bool) -> bool:
                 "[Desktop Entry]\n"
                 "Name=Focus-Guard\n"
                 "GenericName=Focus & Productivity Manager\n"
-                "GenericName[es]=Gestor de Enfoque y Productividad\n"
                 "Comment=Anti-procrastination website blocker and focus regulator\n"
-                "Comment[es]=Regulador de hábitos digitales y bloqueo anti-procrastinación\n"
                 f"Exec={exec_cmd}\n"
                 f"Icon={icon_entry}\n"
                 "Terminal=false\n"

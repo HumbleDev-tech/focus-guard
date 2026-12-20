@@ -20,7 +20,7 @@ BLOCK_END_DELIMITER = "### FOCUS-GUARD-BLOCK-END ###"
 HEADER_MARKER = BLOCK_START_DELIMITER
 FOOTER_MARKER = BLOCK_END_DELIMITER
 
-# Mozilla DoH Canary Domain to force browsers (Firefox/Chromium) to respect local /etc/hosts
+# Mozilla DoH Canary Domain to disable Firefox DoH in Default Protection mode so /etc/hosts is respected
 CANARY_DOH_DOMAINS = [
     "use-application-dns.net"
 ]
@@ -69,7 +69,7 @@ def is_valid_domain(domain: str) -> bool:
 
 
 class HostsManager:
-    def __init__(self, hosts_path: str = "/etc/hosts", redirect_ipv4: str = "0.0.0.0", redirect_ipv6: str = "::1"):
+    def __init__(self, hosts_path: str = "/etc/hosts", redirect_ipv4: str = "0.0.0.0", redirect_ipv6: str = "::"):
         self.hosts_path = hosts_path
         self.redirect_ipv4 = redirect_ipv4
         self.redirect_ipv6 = redirect_ipv6
@@ -83,18 +83,6 @@ class HostsManager:
                 return BLOCK_START_DELIMITER in f.read()
         except Exception:
             return False
-
-    def _get_temp_dir(self) -> str:
-        """
-        Resolves safe temp directory on the same filesystem as hosts_path.
-        Uses /etc/focus-guard when available to comply with systemd ProtectSystem=strict.
-        """
-        if self.hosts_path.startswith("/etc") and os.path.exists("/etc/focus-guard") and os.access("/etc/focus-guard", os.W_OK):
-            return "/etc/focus-guard"
-        dir_name = os.path.dirname(self.hosts_path)
-        if dir_name and os.path.exists(dir_name) and os.access(dir_name, os.W_OK):
-            return dir_name
-        return "/tmp"
 
     def _expand_domains(self, domains: List[str]) -> List[str]:
         """Expands and strictly validates domains (subdomains, siblings, DoH canary)."""
@@ -137,14 +125,14 @@ class HostsManager:
 
         return sorted([d for d in expanded if is_valid_domain(d)])
 
-    def _generate_block_content(self, domains: List[str], redirect_ipv4: Optional[str] = None, redirect_ipv6: Optional[str] = None) -> str:
-        """Generates the block section for the hosts file."""
+    def _generate_block_content(self, domains: List[str], redirect_ipv4: Optional[str] = None, redirect_ipv6: Optional[str] = None) -> tuple[str, int]:
+        """Generates the block section for the hosts file and returns (content, entry_count)."""
         expanded_domains = self._expand_domains(domains)
         if not expanded_domains:
-            return ""
+            return "", 0
 
-        ipv4 = redirect_ipv4 or self.redirect_ipv4
-        ipv6 = redirect_ipv6 or self.redirect_ipv6
+        ipv4 = redirect_ipv4 if redirect_ipv4 is not None else self.redirect_ipv4
+        ipv6 = redirect_ipv6 if redirect_ipv6 is not None else self.redirect_ipv6
 
         lines = [BLOCK_START_DELIMITER]
         for d in expanded_domains:
@@ -152,67 +140,59 @@ class HostsManager:
             if ipv6:
                 lines.append(f"{ipv6} {d}")
         lines.append(BLOCK_END_DELIMITER)
-        return "\n".join(lines) + "\n"
+        return "\n".join(lines) + "\n", len(expanded_domains)
 
     def _write_hosts_content(self, new_content: str) -> bool:
         """
-        Safely writes content to hosts file.
-        Attempts atomic os.replace via tempfile first; if EXDEV (bind mount in systemd) occurs,
-        falls back to direct in-place write with r+ and fsync.
+        Writes hosts content safely.
+        Uses atomic temp-file + os.replace when the target directory is writable;
+        falls back directly to in-place write + fsync (with rollback) for systemd bind mounts.
         """
-        temp_name = None
-        try:
-            temp_dir = self._get_temp_dir()
-            with tempfile.NamedTemporaryFile("w", dir=temp_dir, delete=False, encoding="utf-8") as tmp:
-                tmp.write(new_content)
-                temp_name = tmp.name
-
-            if os.path.exists(self.hosts_path):
-                os.chmod(temp_name, 0o644)
-
-            os.replace(temp_name, self.hosts_path)
-            return True
-        except OSError as e:
-            # Handle [Errno 18] EXDEV (Invalid cross-device link from systemd bind mounts) or Read-only FS
-            if temp_name and os.path.exists(temp_name):
-                try:
-                    os.unlink(temp_name)
-                except Exception:
-                    pass
-
-            # Fallback: In-place direct write with fsync and safety rollback
-            original_content = None
-            if os.path.exists(self.hosts_path):
-                try:
-                    with open(self.hosts_path, "r", encoding="utf-8") as f_orig:
-                        original_content = f_orig.read()
-                except Exception:
-                    pass
-
+        target_dir = os.path.dirname(os.path.abspath(self.hosts_path)) or "."
+        if os.path.isdir(target_dir) and os.access(target_dir, os.W_OK):
+            temp_name = None
             try:
-                with open(self.hosts_path, "w", encoding="utf-8") as f:
-                    f.write(new_content)
-                    f.flush()
-                    os.fsync(f.fileno())
+                with tempfile.NamedTemporaryFile("w", dir=target_dir, delete=False, encoding="utf-8") as tmp:
+                    tmp.write(new_content)
+                    tmp.flush()
+                    os.fsync(tmp.fileno())
+                    temp_name = tmp.name
+                if os.path.exists(self.hosts_path):
+                    os.chmod(temp_name, 0o644)
+                os.replace(temp_name, self.hosts_path)
                 return True
-            except Exception as direct_err:
-                logger.error(f"In-place write to {self.hosts_path} failed: {direct_err}")
-                if original_content is not None:
+            except OSError as e:
+                if temp_name and os.path.exists(temp_name):
                     try:
-                        with open(self.hosts_path, "w", encoding="utf-8") as f_rest:
-                            f_rest.write(original_content)
-                            f_rest.flush()
-                            os.fsync(f_rest.fileno())
-                    except Exception:
+                        os.unlink(temp_name)
+                    except OSError:
                         pass
-                return False
-        except Exception as e:
-            if temp_name and os.path.exists(temp_name):
+                logger.debug(f"Atomic replace unavailable for {self.hosts_path} ({e}); falling back to in-place write.")
+
+        original_content = None
+        if os.path.exists(self.hosts_path):
+            try:
+                with open(self.hosts_path, "r", encoding="utf-8") as f_orig:
+                    original_content = f_orig.read()
+            except OSError:
+                pass
+
+        try:
+            with open(self.hosts_path, "w", encoding="utf-8") as f:
+                f.write(new_content)
+                f.flush()
+                os.fsync(f.fileno())
+            return True
+        except Exception as direct_err:
+            logger.error(f"In-place write to {self.hosts_path} failed: {direct_err}")
+            if original_content is not None:
                 try:
-                    os.unlink(temp_name)
-                except Exception:
+                    with open(self.hosts_path, "w", encoding="utf-8") as f_rest:
+                        f_rest.write(original_content)
+                        f_rest.flush()
+                        os.fsync(f_rest.fileno())
+                except OSError:
                     pass
-            logger.error(f"Failed to write {self.hosts_path}: {e}")
             return False
 
     @staticmethod
@@ -244,12 +224,12 @@ class HostsManager:
             # Clean out any previous Focus-Guard block linearly (O(N) without regex)
             cleaned_content = self._strip_block_content(current_content)
 
-            block_str = self._generate_block_content(domains, redirect_ipv4, redirect_ipv6)
+            block_str, entry_count = self._generate_block_content(domains, redirect_ipv4, redirect_ipv6)
             new_content = cleaned_content + "\n\n" + block_str if cleaned_content else block_str
 
             if self._write_hosts_content(new_content):
                 _flush_dns_cache()
-                logger.info(f"Successfully blocked {len(self._expand_domains(domains))} domain entries in {self.hosts_path}")
+                logger.info(f"Successfully blocked {entry_count} domain entries in {self.hosts_path}")
                 return True
             return False
 

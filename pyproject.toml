@@ -33,5 +33,5 @@ where = ["."]
 include = ["focus_guard*"]
 
 [tool.setuptools.package-data]
-"focus_guard" = ["resources/*.svg", "resources/icons/*.svg", "config/*.json"]
+"focus_guard" = ["resources/*.svg", "resources/*.desktop", "config/*.json"]
 

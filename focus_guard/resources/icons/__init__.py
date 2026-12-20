@@ -1,1 +1,0 @@
-"""Focus-Guard Icons Package."""

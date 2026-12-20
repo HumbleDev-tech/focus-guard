@@ -46,6 +46,7 @@ class StateScheduler:
         self.dev_mode = dev_mode
         self.daemon_start_time = datetime.now()
         self.bypass_end_time: Optional[datetime] = None
+        self.bypass_duration_seconds: int = 0
         self.manual_lock: bool = False
         self.manual_lock_end_time: Optional[datetime] = None
         self.emergency_bypass_active: bool = False
@@ -62,21 +63,75 @@ class StateScheduler:
         self.config = config
 
     def export_persistent_state(self) -> Dict[str, Any]:
-        """Exports state that must persist across daemon/system restarts."""
+        """Exports active locks and timers so they survive daemon restarts."""
+        def _iso(dt: Optional[datetime]) -> Optional[str]:
+            return dt.isoformat() if dt is not None else None
+
         return {
             "selective_is_indefinite": self.selective_is_indefinite,
-            "selective_domains": list(self.selective_domains) if self.selective_is_indefinite else []
+            "selective_domains": list(self.selective_domains) if (
+                self.selective_is_indefinite
+                or self.selective_end_time is not None
+                or self.paused_selective_remaining_seconds is not None
+            ) else [],
+            "selective_end_time": _iso(self.selective_end_time),
+            "manual_lock": self.manual_lock,
+            "manual_lock_end_time": _iso(self.manual_lock_end_time),
+            "bypass_end_time": _iso(self.bypass_end_time),
+            "bypass_duration_seconds": self.bypass_duration_seconds,
+            "emergency_bypass_active": self.emergency_bypass_active,
+            "paused_manual_remaining_seconds": self.paused_manual_remaining_seconds,
+            "paused_manual_is_indefinite": self.paused_manual_is_indefinite,
+            "paused_selective_remaining_seconds": self.paused_selective_remaining_seconds,
         }
 
-    def restore_persistent_state(self, state: Dict[str, Any]):
-        """Restores persistent state from disk."""
+    def restore_persistent_state(self, state: Dict[str, Any], now: Optional[datetime] = None):
+        """Restores persistent locks and non-expired timers from disk."""
         if not state or not isinstance(state, dict):
             return
-        if state.get("selective_is_indefinite") and state.get("selective_domains"):
+        now = now or datetime.now()
+
+        def _parse_future(raw: Any) -> Optional[datetime]:
+            if not isinstance(raw, str):
+                return None
+            try:
+                dt = datetime.fromisoformat(raw)
+                return dt if dt > now else None
+            except ValueError:
+                return None
+
+        sel_domains = sorted(set(state.get("selective_domains") or []))
+        if state.get("selective_is_indefinite") and sel_domains:
             self.selective_is_indefinite = True
-            self.selective_domains = sorted(list(set(state.get("selective_domains", []))))
+            self.selective_domains = sel_domains
             self.selective_end_time = None
             logger.info(f"Restored persistent indefinite selective lock for {len(self.selective_domains)} domains")
+        else:
+            sel_end = _parse_future(state.get("selective_end_time"))
+            if sel_end and sel_domains:
+                self.selective_domains = sel_domains
+                self.selective_end_time = sel_end
+                self.selective_is_indefinite = False
+
+        if state.get("manual_lock"):
+            raw_end = state.get("manual_lock_end_time")
+            if raw_end is None:
+                self.manual_lock = True
+                self.manual_lock_end_time = None
+            else:
+                man_end = _parse_future(raw_end)
+                if man_end:
+                    self.manual_lock = True
+                    self.manual_lock_end_time = man_end
+
+        byp_end = _parse_future(state.get("bypass_end_time"))
+        if byp_end:
+            self.bypass_end_time = byp_end
+            self.bypass_duration_seconds = int(state.get("bypass_duration_seconds") or 0)
+            self.emergency_bypass_active = bool(state.get("emergency_bypass_active", False))
+            self.paused_manual_remaining_seconds = state.get("paused_manual_remaining_seconds")
+            self.paused_manual_is_indefinite = bool(state.get("paused_manual_is_indefinite", False))
+            self.paused_selective_remaining_seconds = state.get("paused_selective_remaining_seconds")
 
     def _parse_time_str(self, time_str: str) -> dt_time:
         """Parses HH:MM into a datetime.time object."""
@@ -192,6 +247,7 @@ class StateScheduler:
             return True, remaining, self.bypass_end_time
         else:
             self.bypass_end_time = None
+            self.bypass_duration_seconds = 0
             self.emergency_bypass_active = False
             self._resume_paused_sessions(now)
             return False, 0, None
@@ -239,8 +295,9 @@ class StateScheduler:
                     "state": "BYPASS",
                     "reason": "EMERGENCY_BYPASS",
                     "remaining_seconds": bypass_rem,
+                    "bypass_total_seconds": self.bypass_duration_seconds,
                     "target_time_str": bypass_target.strftime("%H:%M:%S") if bypass_target else "",
-                    "message": f"Desbloqueo de emergencia ({bypass_rem // 60}m restantes)",
+                    "message": f"Emergency unlock ({bypass_rem // 60}m remaining)",
                     "can_bypass": True,
                     "bypasses_enabled": bypasses_enabled,
                     "is_blocking": False,
@@ -252,6 +309,7 @@ class StateScheduler:
                 }
 
             self.bypass_end_time = None
+            self.bypass_duration_seconds = 0
             self.emergency_bypass_active = False
             self.paused_manual_remaining_seconds = None
             self.paused_manual_is_indefinite = False
@@ -262,7 +320,7 @@ class StateScheduler:
                 "reason": "CURFEW",
                 "remaining_seconds": curfew_remaining,
                 "target_time_str": end_t_str,
-                "message": f"Toque de Queda nocturno hasta las {end_t_str}",
+                "message": f"Night curfew until {end_t_str}",
                 "can_bypass": allow_during_curfew,
                 "bypasses_enabled": bypasses_enabled,
                 "is_blocking": True,
@@ -284,8 +342,9 @@ class StateScheduler:
                 "state": "BYPASS",
                 "reason": "USER_BYPASS",
                 "remaining_seconds": bypass_rem,
+                "bypass_total_seconds": self.bypass_duration_seconds,
                 "target_time_str": bypass_target.strftime("%H:%M:%S") if bypass_target else "",
-                "message": f"Descanso temporal activo ({bypass_rem // 60}m restantes)",
+                "message": f"Temporary break active ({bypass_rem // 60}m remaining)",
                 "can_bypass": True,
                 "bypasses_enabled": bypasses_enabled,
                 "is_blocking": False,
@@ -309,7 +368,7 @@ class StateScheduler:
                 "reason": "BOOT_COOLDOWN",
                 "remaining_seconds": boot_remaining,
                 "target_time_str": target_str,
-                "message": f"Cooldown de Arranque ({boot_remaining // 60}m restantes)",
+                "message": f"Boot cooldown ({boot_remaining // 60}m remaining)",
                 "can_bypass": bypasses_enabled,
                 "bypasses_enabled": bypasses_enabled,
                 "is_blocking": True,
@@ -338,7 +397,7 @@ class StateScheduler:
                     self.manual_lock_end_time = None
 
             if self.manual_lock:
-                msg = f"Sesión de Enfoque ({remaining // 60}m restantes)" if self.manual_lock_end_time else "Modo Focus Manual activo"
+                msg = f"Focus session ({remaining // 60}m remaining)" if self.manual_lock_end_time else "Manual focus mode active"
                 return {
                     "state": "LOCKED",
                     "reason": "MANUAL_LOCK",
@@ -350,7 +409,9 @@ class StateScheduler:
                     "is_blocking": True,
                     "is_selective": False,
                     "is_indefinite": False,
-                    "selective_domains": [],
+                    "selective_domains": list(self.selective_domains),
+                    "has_pending_selective": has_pending_sel,
+                    "selective_is_indefinite": self.selective_is_indefinite,
                     "domains_to_block": combined_domains,
                     "in_curfew": False,
                     "curfew_warning": curfew_warn,
@@ -361,12 +422,12 @@ class StateScheduler:
         in_sel, sel_rem, sel_target, sel_domains = self.is_in_selective_lock(now)
         if in_sel:
             if self.selective_is_indefinite:
-                target_str = "Indefinido"
-                msg = f"Bloqueo selectivo indefinido ({len(sel_domains)} sitios)"
+                target_str = "Indefinite"
+                msg = f"Indefinite selective lock ({len(sel_domains)} sites)"
             else:
                 target_str = sel_target.strftime("%H:%M:%S") if sel_target else ""
                 mins_left = max(1, sel_rem // 60) if sel_rem >= 60 else "<1"
-                msg = f"Bloqueo selectivo ({len(sel_domains)} sitios, {mins_left}m restantes)"
+                msg = f"Selective lock ({len(sel_domains)} sites, {mins_left}m remaining)"
             return {
                 "state": "LOCKED",
                 "reason": "SELECTIVE_LOCK",
@@ -391,7 +452,7 @@ class StateScheduler:
             "reason": "FREE_TIME",
             "remaining_seconds": 0,
             "target_time_str": "",
-            "message": "Modo Libre (Sitios desbloqueados)",
+            "message": "Free time (sites unlocked)",
             "can_bypass": False,
             "bypasses_enabled": bypasses_enabled,
             "is_blocking": False,
@@ -407,15 +468,15 @@ class StateScheduler:
     def request_selective_lock(self, domains: List[str], duration_minutes: int, now: Optional[datetime] = None) -> Tuple[bool, str]:
         """Locks a specific subset of domains for a set duration, or indefinitely if duration_minutes is 0."""
         if not domains:
-            return False, "Debes seleccionar al menos un dominio."
+            return False, "Select at least one domain."
 
         if duration_minutes < 0 or duration_minutes > 1440:
-            return False, "La duración debe ser entre 0 (indefinido) y 1440 minutos."
+            return False, "Duration must be between 0 (indefinite) and 1440 minutes."
 
         now = now or datetime.now()
         in_curfew, _, _ = self.is_in_curfew(now)
         if in_curfew:
-            return False, "El Toque de Queda nocturno ya bloquea todos los sitios."
+            return False, "Night curfew already blocks all sites."
 
         # Clear any prior manual lock so selective lock takes effect immediately without conflict
         self.manual_lock = False
@@ -425,6 +486,7 @@ class StateScheduler:
 
         self.selective_domains = sorted(list(set(domains)))
         self.bypass_end_time = None
+        self.bypass_duration_seconds = 0
         self.emergency_bypass_active = False
         self.paused_selective_remaining_seconds = None
 
@@ -432,12 +494,12 @@ class StateScheduler:
             self.selective_end_time = None
             self.selective_is_indefinite = True
             logger.info(f"Selective lock started for {len(self.selective_domains)} domains indefinitely")
-            return True, f"Bloqueo selectivo indefinido activado para {len(self.selective_domains)} sitios."
+            return True, f"Indefinite selective lock enabled for {len(self.selective_domains)} sites."
         else:
             self.selective_end_time = now + timedelta(minutes=duration_minutes)
             self.selective_is_indefinite = False
             logger.info(f"Selective lock started for {len(self.selective_domains)} domains for {duration_minutes} minutes")
-            return True, f"Bloqueo selectivo activado para {len(self.selective_domains)} sitios durante {duration_minutes} minutos."
+            return True, f"Selective lock enabled for {len(self.selective_domains)} sites for {duration_minutes} minutes."
 
     def cancel_selective_lock(self) -> Tuple[bool, str]:
         """Cancels any active selective lock."""
@@ -448,28 +510,29 @@ class StateScheduler:
             self.selective_is_indefinite = False
             self.paused_selective_remaining_seconds = None
             logger.info("Selective lock cancelled by user.")
-            return True, f"Bloqueo selectivo de {count} sitios cancelado."
-        return True, "No hay bloqueo selectivo activo."
+            return True, f"Selective lock for {count} sites cancelled."
+        return True, "No selective lock is active."
 
     def request_bypass(self, duration_minutes: int, force: bool = False, now: Optional[datetime] = None) -> Tuple[bool, str]:
         """Requests a temporary bypass while preserving underlying focus sessions."""
         bypasses_cfg = self.config.get("bypasses", {})
         if not bypasses_cfg.get("enabled", True) and not force:
-            return False, "La opción de descansos temporales está desactivada en los ajustes."
+            return False, "Temporary breaks are disabled in settings."
 
         now = now or datetime.now()
         in_curfew, _, _ = self.is_in_curfew(now)
 
         if in_curfew:
             if not bypasses_cfg.get("allow_during_curfew", False):
-                return False, "Bypass denegado: El Toque de Queda nocturno está activo y los descansos de emergencia están desactivados en los ajustes."
+                return False, "Bypass denied: night curfew is active and emergency breaks are disabled in settings."
             if not force:
-                return False, "Bypass denegado: Durante el Toque de Queda nocturno solo se permite el desbloqueo de emergencia con frase de confirmación."
+                return False, "Bypass denied: during night curfew, only emergency unlock with the confirmation phrase is allowed."
 
         if duration_minutes <= 0 or duration_minutes > 180:
-            return False, "Duración inválida (debe ser entre 1 y 180 minutos)."
+            return False, "Invalid duration (must be between 1 and 180 minutes)."
 
         self.bypass_end_time = now + timedelta(minutes=duration_minutes)
+        self.bypass_duration_seconds = duration_minutes * 60
         self.emergency_bypass_active = force and in_curfew
 
         # Pause active manual/Pomodoro timer so time remaining is restored after bypass
@@ -491,22 +554,24 @@ class StateScheduler:
             self.selective_end_time = None
 
         logger.info(f"Bypass granted for {duration_minutes} minutes")
-        return True, f"Bypass activado por {duration_minutes} minutos."
+        return True, f"Break started for {duration_minutes} minutes."
 
     def cancel_bypass(self) -> Tuple[bool, str]:
         """Cancels any active bypass immediately and resumes paused sessions."""
         if self.bypass_end_time is not None:
             self.bypass_end_time = None
+            self.bypass_duration_seconds = 0
             self.emergency_bypass_active = False
             self._resume_paused_sessions(datetime.now())
             logger.info("Bypass cancelled by user.")
-            return True, "Descanso cancelado. Modo Focus reactivado."
-        return True, "No hay descanso activo."
+            return True, "Break ended. Focus protection resumed."
+        return True, "No break is active."
 
     def request_lock(self, duration_minutes: int = 0, now: Optional[datetime] = None) -> Tuple[bool, str]:
         """Forces a manual lock or timed Pomodoro session immediately."""
         now = now or datetime.now()
         self.bypass_end_time = None
+        self.bypass_duration_seconds = 0
         self.emergency_bypass_active = False
         # Only clear timed selective lock; preserve indefinite selective lock configuration
         if not self.selective_is_indefinite:
@@ -518,10 +583,10 @@ class StateScheduler:
         self.paused_manual_is_indefinite = False
         if duration_minutes > 0:
             self.manual_lock_end_time = now + timedelta(minutes=duration_minutes)
-            msg = f"Sesión de enfoque iniciada por {duration_minutes} minutos."
+            msg = f"Focus session started for {duration_minutes} minutes."
         else:
             self.manual_lock_end_time = None
-            msg = "Modo Focus bloqueado indefinidamente."
+            msg = "Manual focus lock enabled indefinitely."
         logger.info(msg)
         return True, msg
 
@@ -530,22 +595,19 @@ class StateScheduler:
         now = now or datetime.now()
         in_curfew, _, _ = self.is_in_curfew(now)
         if in_curfew:
-            return False, "No se puede desbloquear durante el Toque de Queda nocturno."
+            return False, "Cannot unlock during night curfew."
 
         in_boot, remaining, _ = self.is_in_boot_cooldown(now)
         if in_boot:
-            return False, f"No se puede desbloquear durante el Cooldown de Arranque ({remaining // 60}m restantes)."
+            return False, f"Cannot unlock during boot cooldown ({remaining // 60}m remaining)."
 
         self.manual_lock = False
         self.manual_lock_end_time = None
         self.paused_manual_remaining_seconds = None
         self.paused_manual_is_indefinite = False
         self.bypass_end_time = None
+        self.bypass_duration_seconds = 0
         self.emergency_bypass_active = False
-        self.selective_domains = []
-        self.selective_end_time = None
-        self.selective_is_indefinite = False
-        self.paused_selective_remaining_seconds = None
         logger.info("Manual lock cleared.")
-        return True, "Sitios desbloqueados."
+        return True, "Manual lock released."
 

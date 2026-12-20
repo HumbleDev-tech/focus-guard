@@ -11,7 +11,6 @@ logger = logging.getLogger("focus-guard.client.ipc")
 
 DEFAULT_SOCKET_PATHS = [
     "/run/focus-guard/focus-guard.sock",
-    "/run/focus-guard.sock",
     "/tmp/focus_guard_dev.sock"
 ]
 
@@ -94,11 +93,12 @@ class FocusIPCClient:
             "duration_minutes": duration_minutes
         })
 
-    def request_emergency_bypass(self, duration_minutes: int = 15) -> Dict[str, Any]:
+    def request_emergency_bypass(self, duration_minutes: int = 15, phrase: str = "") -> Dict[str, Any]:
         """Requests an emergency bypass during night curfew."""
         return self.send_command({
             "action": "emergency_bypass",
-            "duration_minutes": duration_minutes
+            "duration_minutes": duration_minutes,
+            "phrase": phrase
         })
 
     def cancel_bypass(self) -> Dict[str, Any]:

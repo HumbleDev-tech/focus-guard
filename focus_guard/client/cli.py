@@ -10,7 +10,6 @@ import json
 
 _this_dir = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_this_dir, "../..")))
-sys.path.insert(0, os.path.abspath(os.path.join(_this_dir, "..")))
 
 from focus_guard.client.ipc_client import FocusIPCClient
 

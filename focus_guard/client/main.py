@@ -15,7 +15,6 @@ from PyQt6.QtNetwork import QLocalSocket, QLocalServer
 # Ensure parent directory is in sys.path even when invoked via symlink (/usr/bin/focus-guard-tray)
 _this_dir = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(_this_dir, "../..")))
-sys.path.insert(0, os.path.abspath(os.path.join(_this_dir, "..")))
 
 from focus_guard.client.ipc_client import FocusIPCClient
 from focus_guard.client.tray import FocusTrayApplet
@@ -38,9 +37,9 @@ def resolve_resource_dir() -> str:
     """Finds the directory containing SVG icons."""
     candidates = [
         os.path.abspath(os.path.join(_this_dir, "../resources")),
+        "/usr/share/focus-guard/focus_guard/resources",
         "/usr/share/focus-guard/resources",
         "/usr/local/share/focus-guard/resources",
-        "/opt/focus-guard/resources",
         os.path.expanduser("~/.local/share/focus-guard/resources")
     ]
     for c in candidates:
@@ -131,7 +130,7 @@ def main():
 
     def cleanup():
         try:
-            tray.timer.stop()
+            tray.poller.stop()
             local_server.close()
         except Exception:
             pass

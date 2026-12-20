@@ -6,13 +6,16 @@ Unit tests covering the logic fixes identified in the user-facing audit:
 - Indefinite selective lock visibility during boot cooldown
 - Indefinite selective lock preservation across Pomodoro sessions
 """
+import json
 import os
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from focus_guard.daemon.focus_daemon import FocusDaemon
 from focus_guard.daemon.scheduler import StateScheduler
 
 
@@ -123,12 +126,12 @@ class TestAuditFixes(unittest.TestCase):
         # 1. Normal bypass rejected
         ok, msg = self.scheduler.request_bypass(15, force=False)
         self.assertFalse(ok)
-        self.assertIn("desactivados", msg.lower())
+        self.assertIn("disabled", msg.lower())
 
         # 2. Emergency bypass also strictly rejected
         ok, msg = self.scheduler.request_bypass(15, force=True)
         self.assertFalse(ok)
-        self.assertIn("desactivados", msg.lower())
+        self.assertIn("disabled", msg.lower())
 
         # Now enable allow_during_curfew
         self.config["bypasses"]["allow_during_curfew"] = True
@@ -140,7 +143,7 @@ class TestAuditFixes(unittest.TestCase):
         # Standard bypass without force should be rejected directing to emergency phrase
         ok, msg = self.scheduler.request_bypass(15, force=False)
         self.assertFalse(ok)
-        self.assertIn("emergencia", msg.lower())
+        self.assertIn("emergency", msg.lower())
 
         # Emergency bypass with force should be allowed
         ok, msg = self.scheduler.request_bypass(15, force=True)
@@ -258,6 +261,172 @@ class TestAuditFixes(unittest.TestCase):
         self.assertEqual(st["reason"], "CURFEW")
         self.assertIsNone(self.scheduler.paused_manual_remaining_seconds)
         self.assertFalse(self.scheduler.paused_manual_is_indefinite)
+
+    def test_manual_lock_reports_pending_selective_and_bypass_total_seconds(self):
+        """MANUAL_LOCK exposes pending indefinite selective locks and BYPASS exposes total duration."""
+        now = datetime.now()
+        self.scheduler.request_selective_lock(["reddit.com"], 0)
+        self.scheduler.request_lock(25)
+
+        st = self.scheduler.evaluate_state(now)
+        self.assertEqual(st["reason"], "MANUAL_LOCK")
+        self.assertTrue(st["has_pending_selective"])
+        self.assertTrue(st["selective_is_indefinite"])
+        self.assertEqual(st["selective_domains"], ["reddit.com"])
+
+        ok, _ = self.scheduler.request_bypass(30)
+        self.assertTrue(ok)
+        st_byp = self.scheduler.evaluate_state(now)
+        self.assertEqual(st_byp["state"], "BYPASS")
+        self.assertEqual(st_byp["bypass_total_seconds"], 1800)
+
+        self.scheduler.cancel_bypass()
+        self.assertEqual(self.scheduler.bypass_duration_seconds, 0)
+
+    def test_unlock_preserves_indefinite_selective_lock(self):
+        """unlock releases manual focus without wiping an indefinite selective lock."""
+        now = datetime.now()
+        self.scheduler.request_selective_lock(["reddit.com"], 0)
+        self.scheduler.request_lock(25)
+        ok, _ = self.scheduler.request_unlock(now)
+        self.assertTrue(ok)
+        st = self.scheduler.evaluate_state(now)
+        self.assertEqual(st["reason"], "SELECTIVE_LOCK")
+        self.assertEqual(st["selective_domains"], ["reddit.com"])
+
+    def test_timed_lock_and_bypass_persist_across_restore(self):
+        """Active timed Pomodoro and bypass survive export/restore; expired entries are dropped."""
+        now = datetime.now()
+        self.scheduler.request_lock(25, now=now)
+        exported = self.scheduler.export_persistent_state()
+
+        fresh = StateScheduler(self.config, dev_mode=True)
+        fresh.daemon_start_time = now - timedelta(hours=1)
+        fresh.restore_persistent_state(exported, now=now + timedelta(minutes=5))
+        st = fresh.evaluate_state(now + timedelta(minutes=5))
+        self.assertEqual(st["reason"], "MANUAL_LOCK")
+        self.assertGreater(st["remaining_seconds"], 0)
+
+        expired = StateScheduler(self.config, dev_mode=True)
+        expired.daemon_start_time = now - timedelta(hours=1)
+        expired.restore_persistent_state(exported, now=now + timedelta(minutes=30))
+        self.assertEqual(expired.evaluate_state(now + timedelta(minutes=30))["reason"], "FREE_TIME")
+
+
+class TestDaemonHardeningAndFixes(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.cfg_path = os.path.join(self.tmpdir.name, "config.json")
+        self.hosts_path = os.path.join(self.tmpdir.name, "hosts")
+        self.state_path = os.path.join(self.tmpdir.name, "state.json")
+        self.sock_path = os.path.join(self.tmpdir.name, "test.sock")
+
+        cfg = {
+            "version": "1.0.0",
+            "socket_path": self.sock_path,
+            "hosts_path": self.hosts_path,
+            "boot_cooldown": {"enabled": False, "duration_minutes": 30},
+            "curfew": {"enabled": True, "start_time": "00:00", "end_time": "23:59"},
+            "bypasses": {
+                "enabled": True,
+                "allow_during_curfew": True,
+                "emergency_phrase": "frase secreta"
+            },
+            "blocked_domains": ["youtube.com"]
+        }
+        with open(self.cfg_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        with open(self.hosts_path, "w", encoding="utf-8") as f:
+            f.write("127.0.0.1 localhost\n")
+
+        self.daemon = FocusDaemon(
+            config_path=self.cfg_path,
+            hosts_path=self.hosts_path,
+            socket_path=self.sock_path,
+            state_path=self.state_path,
+            dev_mode=True
+        )
+
+    def tearDown(self):
+        self.daemon.stop(clean_hosts=False)
+        self.tmpdir.cleanup()
+
+    def test_bypass_ignores_force_and_emergency_validates_phrase(self):
+        res_forced = self.daemon.handle_client_request(
+            json.dumps({"action": "bypass", "duration_minutes": 15, "force": True})
+        )
+        self.assertEqual(res_forced["status"], "denied")
+
+        res_wrong = self.daemon.handle_client_request(
+            json.dumps({"action": "emergency_bypass", "duration_minutes": 15, "phrase": "mal"})
+        )
+        self.assertEqual(res_wrong["status"], "denied")
+
+        res_ok = self.daemon.handle_client_request(
+            json.dumps({"action": "emergency_bypass", "duration_minutes": 15, "phrase": "Frase Secreta"})
+        )
+        self.assertEqual(res_ok["status"], "ok")
+
+    def test_invalid_duration_types_return_error(self):
+        for payload in [
+            {"action": "bypass", "duration_minutes": "abc"},
+            {"action": "emergency_bypass", "duration_minutes": True, "phrase": "frase secreta"},
+            {"action": "lock", "duration_minutes": -5},
+            {"action": "lock", "duration_minutes": 2000},
+            {"action": "selective_lock", "domains": ["youtube.com"], "duration_minutes": "nope"},
+        ]:
+            res = self.daemon.handle_client_request(json.dumps(payload))
+            self.assertEqual(res["status"], "error", f"Expected error for {payload}, got {res}")
+
+    def test_system_uid_denied_for_bypass_actions(self):
+        for action in ("bypass", "cancel_bypass", "cancel_selective_lock"):
+            res = self.daemon.handle_client_request(
+                json.dumps({"action": action}),
+                peer_cred=(1234, 500, 500)
+            )
+            self.assertEqual(res["status"], "error")
+            self.assertIn("Access denied", res["error"])
+
+    def test_sleep_interval_checks_reason_for_indefinite_locks(self):
+        self.daemon.config["curfew"]["enabled"] = False
+        self.daemon.scheduler.update_config(self.daemon.config)
+        self.assertEqual(self.daemon._calculate_sleep_interval(), 15.0)
+
+        self.daemon.scheduler.request_lock(0)
+        self.assertEqual(self.daemon._calculate_sleep_interval(), 5.0)
+
+        self.daemon.scheduler.request_selective_lock(["youtube.com"], 0)
+        self.assertEqual(self.daemon._calculate_sleep_interval(), 5.0)
+
+    def test_stop_is_idempotent(self):
+        self.daemon.stop(clean_hosts=False)
+        self.daemon.stop(clean_hosts=False)
+        self.assertTrue(self.daemon._stopped)
+
+    def test_unchanged_config_skips_hosts_rewrite(self):
+        from unittest.mock import patch
+        self.daemon._apply_current_state()
+        with patch.object(self.daemon.hosts_mgr, "apply_block", wraps=self.daemon.hosts_mgr.apply_block) as mock_apply:
+            res = self.daemon.handle_client_request(
+                json.dumps({"action": "save_config", "config": {"bypasses": {"emergency_phrase": "new phrase"}}})
+            )
+            self.assertEqual(res["status"], "ok")
+            mock_apply.assert_not_called()
+
+    def test_default_ipv6_redirect_is_unspecified_addr(self):
+        self.assertEqual(self.daemon.hosts_mgr.redirect_ipv6, "::")
+        self.assertEqual(self.daemon.config.get("redirect_ipv6", "::"), "::")
+
+    def test_scripts_reference_focus_guard_package(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        run_dev = os.path.join(repo_root, "scripts/run_dev.sh")
+        with open(run_dev, "r", encoding="utf-8") as f:
+            content = f.read()
+        self.assertIn("focus_guard", content)
+        self.assertNotIn('"$DIR/daemon/', content)
+        self.assertNotIn('"$DIR/client/', content)
+        self.assertTrue(os.path.exists(os.path.join(repo_root, "nfpm.yaml")))
+        self.assertTrue(os.path.exists(os.path.join(repo_root, ".github/workflows/release.yml")))
 
 
 if __name__ == "__main__":

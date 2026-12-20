@@ -16,7 +16,7 @@ fi
 rm -f /tmp/focus_guard_dev.sock
 
 echo "Starting Daemon in background..."
-python3 "$DIR/daemon/focus_daemon.py" --dev &
+python3 "$DIR/focus_guard/daemon/focus_daemon.py" --dev &
 DAEMON_PID=$!
 
 trap "echo 'Stopping dev daemon (PID $DAEMON_PID)...'; kill $DAEMON_PID 2>/dev/null || true" EXIT
@@ -24,5 +24,5 @@ trap "echo 'Stopping dev daemon (PID $DAEMON_PID)...'; kill $DAEMON_PID 2>/dev/n
 sleep 1
 
 echo "Starting Tray Applet..."
-python3 "$DIR/client/main.py" --dev
+python3 "$DIR/focus_guard/client/main.py" --dev
 

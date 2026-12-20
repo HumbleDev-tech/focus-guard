@@ -15,8 +15,12 @@ from focus_guard.daemon.hosts_manager import HostsManager, is_valid_domain, HEAD
 from focus_guard.daemon.scheduler import StateScheduler
 from focus_guard.daemon.focus_daemon import FocusDaemon
 from focus_guard.client.ipc_client import FocusIPCClient
-from focus_guard.client.settings_dialog import sanitize_domain, is_autostart_enabled, set_autostart_enabled, USER_AUTOSTART_PATH, SYSTEM_AUTOSTART_PATH
-from focus_guard.client.main import get_instance_key
+from focus_guard.client.utils import sanitize_domain
+from focus_guard.client.autostart import is_autostart_enabled, set_autostart_enabled, USER_AUTOSTART_PATH, SYSTEM_AUTOSTART_PATH
+try:
+    from focus_guard.client.main import get_instance_key
+except ImportError:
+    get_instance_key = None
 
 
 class TestDomainSanitizerAndValidator(unittest.TestCase):
@@ -236,7 +240,7 @@ class TestScheduler(unittest.TestCase):
         self.assertEqual(st["reason"], "SELECTIVE_LOCK")
         self.assertTrue(st["is_selective"])
         self.assertTrue(st["is_indefinite"])
-        self.assertEqual(st["target_time_str"], "Indefinido")
+        self.assertEqual(st["target_time_str"], "Indefinite")
         self.assertEqual(st["domains_to_block"], ["instagram.com", "reddit.com"])
 
         # 3. Simulate passage of 10 hours — verify it does NOT auto-expire!
@@ -321,7 +325,7 @@ class TestIPCAndSecurityValidation(unittest.TestCase):
             f.write("127.0.0.1 localhost\n")
 
         with open(cls.config_file, "w") as f:
-            f.write('{"version": "1.0.0", "socket_path": "/run/focus-guard.sock", "hosts_path": "/etc/hosts", "blocked_domains": ["x.com"], "curfew": {"enabled": false}, "boot_cooldown": {"enabled": false}}')
+            f.write('{"version": "1.0.0", "socket_path": "/run/focus-guard/focus-guard.sock", "hosts_path": "/etc/hosts", "blocked_domains": ["x.com"], "curfew": {"enabled": false}, "boot_cooldown": {"enabled": false}}')
 
         cls.daemon = FocusDaemon(
             config_path=cls.config_file,
@@ -506,6 +510,7 @@ class TestIPCAndSecurityValidation(unittest.TestCase):
 
 
 class TestSystemIntegrationHelpers(unittest.TestCase):
+    @unittest.skipIf(get_instance_key is None, "PyQt6 not installed")
     def test_instance_key_generation(self):
         key = get_instance_key(dev_mode=False)
         self.assertTrue(key.startswith("focus-guard-tray-instance_"))

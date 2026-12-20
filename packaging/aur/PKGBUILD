@@ -58,10 +58,9 @@ package() {
     install -Dm644 focus_guard/resources/focus-guard.svg \
         "$pkgdir/usr/share/icons/hicolor/scalable/apps/focus-guard.svg"
 
-    # Install application shared resources/icons for system-wide access
-    install -d "$pkgdir/usr/share/focus-guard/resources/icons"
+    # Install application shared resources for system-wide access
+    install -d "$pkgdir/usr/share/focus-guard/resources"
     install -m644 focus_guard/resources/*.svg "$pkgdir/usr/share/focus-guard/resources/"
-    install -m644 focus_guard/resources/icons/*.svg "$pkgdir/usr/share/focus-guard/resources/icons/"
 
     # Install license
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

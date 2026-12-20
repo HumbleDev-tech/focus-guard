@@ -71,10 +71,7 @@ class TestAURPackagingCompliance(unittest.TestCase):
         """scripts/install.sh must symlink focus-guard-cli to /usr/bin/."""
         with open(self.install_sh, "r", encoding="utf-8") as f:
             content = f.read()
-        self.assertTrue(
-            "ln -sf /opt/focus-guard/focus_guard/client/cli.py /usr/bin/focus-guard-cli" in content
-            or "ln -sf /opt/focus-guard/client/cli.py /usr/bin/focus-guard-cli" in content
-        )
+        self.assertIn("ln -sf \"${APP_DIR}/focus_guard/client/cli.py\" /usr/bin/focus-guard-cli", content)
 
     def test_install_script_no_imperative_systemctl_in_pre_remove(self):
         """focus-guard.install must not imperatively stop or disable services in pre_remove."""
@@ -101,10 +98,10 @@ class TestDaemonConcurrencyAndIPC(unittest.TestCase):
             "hosts_path": cls.hosts_file,
             "boot_cooldown": {"enabled": False, "duration_minutes": 30},
             "curfew": {"enabled": False, "start_time": "23:15", "end_time": "07:00"},
-            "bypasses": {"enabled": True, "allow_during_curfew": False, "emergency_phrase": "emergencia"},
+            "bypasses": {"enabled": True, "allow_during_curfew": False, "emergency_phrase": "emergency"},
             "blocked_domains": ["reddit.com", "x.com", "tiktok.com"],
             "redirect_ipv4": "0.0.0.0",
-            "redirect_ipv6": "::1"
+            "redirect_ipv6": "::"
         }
         with open(cls.config_file, "w", encoding="utf-8") as f:
             json.dump(initial_config, f)

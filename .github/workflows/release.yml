@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PyQt6 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pyqt6 python3-pyqt6.qtsvg
+
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 -m unittest discover tests -v
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare version and clean staging tree
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          mkdir -p build/stage dist
+          cp -r focus_guard build/stage/focus_guard
+          find build/stage -name "__pycache__" -type d -exec rm -rf {} +
+          chmod 755 \
+            build/stage/focus_guard/daemon/focus_daemon.py \
+            build/stage/focus_guard/client/main.py \
+            build/stage/focus_guard/client/cli.py
+          chmod 755 packaging/nfpm-postinstall.sh packaging/nfpm-preremove.sh
+
+      - name: Install nFPM
+        run: |
+          NFPM_VER="2.49.2"
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VER}/nfpm_${NFPM_VER}_Linux_x86_64.tar.gz" -o /tmp/nfpm.tar.gz
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          sudo install -m 755 /tmp/nfpm /usr/local/bin/nfpm
+
+      - name: Build .deb and .rpm packages
+        run: |
+          nfpm package --config nfpm.yaml --packager deb --target "dist/focus-guard_${VERSION}_all.deb"
+          nfpm package --config nfpm.yaml --packager rpm --target "dist/focus-guard-${VERSION}-1.noarch.rpm"
+          (cd dist && sha256sum *.deb *.rpm > sha256sums.txt)
+          ls -la dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes
+
+  aur:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check AUR secret
+        id: check_aur
+        env:
+          AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "$AUR_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "AUR_SSH_PRIVATE_KEY not configured; skipping AUR publish."
+          fi
+
+      - name: Update and push AUR package
+        if: steps.check_aur.outputs.enabled == 'true'
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_COMMIT_NAME: ${{ secrets.AUR_COMMIT_NAME || 'github-actions[bot]' }}
+          AUR_COMMIT_EMAIL: ${{ secrets.AUR_COMMIT_EMAIL || 'github-actions[bot]@users.noreply.github.com' }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          TARBALL_URL="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
+          curl -fsSL "$TARBALL_URL" -o /tmp/src.tar.gz
+          SHA256="$(sha256sum /tmp/src.tar.gz | awk '{print $1}')"
+
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur_key
+          chmod 600 ~/.ssh/aur_key
+          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts
+
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur_key -o IdentitiesOnly=yes"
+          git clone ssh://aur@aur.archlinux.org/focus-guard.git /tmp/aur-repo
+
+          cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO packaging/aur/focus-guard.install /tmp/aur-repo/
+
+          python3 - "$VERSION" "$SHA256" "$TARBALL_URL" <<'EOF'
+          import pathlib, re, sys
+          ver, sha, url = sys.argv[1], sys.argv[2], sys.argv[3]
+
+          pb_path = pathlib.Path("/tmp/aur-repo/PKGBUILD")
+          pb = pb_path.read_text(encoding="utf-8")
+          pb = re.sub(r"^pkgver=.*$", f"pkgver={ver}", pb, flags=re.M)
+          pb = re.sub(r"^pkgrel=.*$", "pkgrel=1", pb, flags=re.M)
+          pb = re.sub(r"^sha256sums=\(.*\)$", f"sha256sums=('{sha}')", pb, flags=re.M)
+          pb_path.write_text(pb, encoding="utf-8")
+
+          si_path = pathlib.Path("/tmp/aur-repo/.SRCINFO")
+          si = si_path.read_text(encoding="utf-8")
+          si = re.sub(r"^\tpkgver = .*$", f"\tpkgver = {ver}", si, flags=re.M)
+          si = re.sub(r"^\tpkgrel = .*$", "\tpkgrel = 1", si, flags=re.M)
+          si = re.sub(r"^\tsource = .*$", f"\tsource = focus-guard-{ver}.tar.gz::{url}", si, flags=re.M)
+          si = re.sub(r"^\tsha256sums = .*$", f"\tsha256sums = {sha}", si, flags=re.M)
+          si_path.write_text(si, encoding="utf-8")
+          EOF
+
+          cd /tmp/aur-repo
+          git config user.name "$AUR_COMMIT_NAME"
+          git config user.email "$AUR_COMMIT_EMAIL"
+          git add PKGBUILD .SRCINFO focus-guard.install
+          git diff --cached --quiet || (git commit -m "chore: release v${VERSION}" && git push origin master)
