@@ -336,22 +336,99 @@ fieldset small {
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   }
 }
-.catalog {
-  border-block: 1px solid var(--line);
-  margin-top: 18px;
-  padding: 4px 0;
+.blocks .pair,
+.blocks .primary {
+  width: 100%;
 }
-.catalog summary {
-  padding: 14px 0;
-  cursor: pointer;
+.blocks .pair {
+  margin-top: 20px;
+}
+.count {
+  font-size: 12px;
+  min-width: 21px;
+  border-radius: 8px;
+  padding: 2px 4px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.blocks .primary {
+  height: 48px;
+  margin-bottom: 12px;
+  font-size: 15px;
+}
+.remove,
+.picker-head button,
+.choice {
+  background: transparent;
+  padding: 8px;
+  color: var(--muted);
+}
+.remove:hover,
+.choice:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.overlap {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.empty,
+.demo {
+  text-align: center;
+}
+.demo {
+  font-size: 12px;
+}
+dialog {
+  margin: auto;
+  width: min(430px, 94vw);
+  height: min(600px, 86dvh);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 22px;
+  overflow: hidden;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog::backdrop {
+  background: #0009;
+}
+.picker-head {
+  padding: 10px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.picker-head h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.picker-head input {
+  width: 100%;
+  margin-top: 8px;
+}
+.picker-head input:focus {
+  outline: 2px solid var(--accent);
+}
+.results {
+  padding: 0 18px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.results h3 {
+  font-size: 13px;
+  font-weight: 600;
   color: var(--accent);
-}
-.catalog h2 {
-  font-size: 14px;
-  margin: 20px 0 8px;
+  margin: 18px 8px 6px;
 }
 .choice {
   width: 100%;
   justify-content: space-between;
-  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+}
+.choice svg {
+  color: var(--accent);
+  flex-shrink: 0;
 }

@@ -72,6 +72,6 @@ cargo test --manifest-path linux/Cargo.toml
 
 ## Bloqueos indefinidos desde la versión 2.1
 
-En **Bloqueos → Indefinido** agrega un dominio o abre el catálogo local de 36 dominios. Cada selección se aplica inmediatamente en todo el equipo y se guarda en `/var/lib/focus-guard-rs/permanent.json`. No hay sitios seleccionados por defecto. El servicio de systemd vuelve a aplicar la lista durante el arranque sin necesidad de iniciar sesión en el escritorio. Quita un dominio de la lista para cancelar su bloqueo indefinido.
+En **Bloqueos → Siempre → Añadir sitio** busca entre 36 dominios o escribe uno nuevo. Cada selección se aplica inmediatamente en todo el equipo y se guarda en `/var/lib/focus-guard-rs/permanent.json`. No hay sitios seleccionados por defecto. El servicio de systemd vuelve a aplicar la lista durante el arranque sin necesidad de iniciar sesión en el escritorio. Quita un dominio de la lista para cancelar su bloqueo indefinido.
 
 La lista **Por sesión** se mantiene separada. Si un dominio aparece en ambas listas, el bloqueo continúa mientras cualquiera de ellas lo requiera. Una sesión estricta deshabilita la edición de las dos listas hasta que termine. Los horarios solo copian los sitios de la lista por sesión. El catálogo y los dominios personalizados funcionan sin consultas a servicios externos.

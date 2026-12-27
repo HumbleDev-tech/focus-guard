@@ -7,7 +7,7 @@
     Lock,
     Unlock,
     Play,
-    Trash2,
+    X,
     Globe,
     Plus,
     Check,
@@ -240,7 +240,7 @@
     permanent = $state<string[]>([]),
     pending = $state(false),
     permanentError = $state(""),
-    search = $state("");
+    picker = $state<HTMLDialogElement>();
   const selected = $derived(indefinite ? permanent : sites);
   const matches = $derived(
     catalog
@@ -248,8 +248,8 @@
         ...group,
         domains: group.domains.filter(
           (d) =>
-            d.includes(search.trim().toLowerCase()) ||
-            group.category.toLowerCase().includes(search.trim().toLowerCase()),
+            d.includes(domain.trim().toLowerCase()) ||
+            group.category.toLowerCase().includes(domain.trim().toLowerCase()),
         ),
       }))
       .filter((group) => group.domains.length),
@@ -277,6 +277,11 @@
     }
   }
   void syncPermanent();
+  async function pick(host: string) {
+    if (selected.includes(host) || busy || pending || locked) return;
+    await changeSites([...selected, host]);
+    if (selected.includes(host)) picker?.close();
+  }
   function toggleDomain(host: string) {
     changeSites(
       selected.includes(host)
@@ -284,7 +289,7 @@
         : [...selected, host],
     );
   }
-  function changeSites(list: string[]) {
+  async function changeSites(list: string[]) {
     if (locked || busy || pending) return;
     if (list.length > 256) {
       warning = "Máximo 256 sitios.";
@@ -292,8 +297,8 @@
     }
     warning = "";
     if (indefinite) {
-      if (!permanentError) void syncPermanent(list);
-    } else if (linux && active) void session("edit", list);
+      if (!permanentError) await syncPermanent(list);
+    } else if (linux && active) await session("edit", list);
     else sites = list;
   }
   function add(e: SubmitEvent) {
@@ -320,9 +325,7 @@
         warning = "Ya está en tu lista.";
         return;
       }
-      toggleDomain(host);
-      domain = "";
-      warning = "";
+      void pick(host);
     } catch {
       warning = "Escribe un dominio válido, como ejemplo.com.";
     }
@@ -418,92 +421,132 @@
         </p>{/if}
     </section>
   {:else if tab === 1}
-    <h1>Bloqueos</h1>
-    <div class="pair my-4">
-      {#each ["Por sesión", "Indefinido"] as mode, i}
-        <button
-          aria-pressed={indefinite === Boolean(i)}
-          onclick={() => {
-            indefinite = Boolean(i);
-            warning = "";
-            domain = "";
-            search = "";
-          }}
-        >
-          {mode}
-        </button>
-      {/each}
-    </div>
-    <p>
-      {indefinite
-        ? "Los cambios se aplican al instante en todo el equipo. El bloqueo continúa al reiniciar y solo termina cuando quitas el sitio."
-        : "Estos sitios se bloquean durante la sesión."}
-      {#if !linux}
-        Vista previa sin bloqueo de red.{/if}
-    </p>
-    {#if indefinite && permanentError}<button onclick={() => syncPermanent()}>
-        {permanentError} Reintentar
-      </button>{:else}
-      {#if !locked}<form class="flex gap-2" onsubmit={add}>
-          <input
-            class="flex-1 min-w-0"
-            aria-label="Dominio"
-            placeholder="ejemplo.com"
-            bind:value={domain}
-            disabled={pending || locked || busy || !!error}
-            required
-          /><button
-            aria-label="Agregar"
-            disabled={pending || locked || busy || !!error}
+    <div class="blocks">
+      <h1>Bloqueos</h1>
+      <div class="pair" role="group" aria-label="Cuándo bloquear">
+        {#each ["Por sesión", "Siempre"] as label, i}
+          <button
+            aria-label={label}
+            aria-pressed={indefinite === Boolean(i)}
+            onclick={() => (indefinite = Boolean(i))}
           >
-            <Plus />
+            {label}<span class="count">
+              {i ? permanent.length : sites.length}
+            </span>
           </button>
-        </form>{:else}<p>
-          Podrás editar los sitios al terminar la sesión estricta.
-        </p>{/if}
-      {#if warning}<p role="alert">{warning}</p>{/if}
-      {#if !locked}
-        <details class="catalog">
-          <summary>Catálogo de sitios</summary>
-          <input
-            class="w-full"
-            type="search"
-            placeholder="Buscar sitio o categoría"
-            aria-label="Buscar sitio"
-            bind:value={search}
-          />
+        {/each}
+      </div>
+      <p>
+        {indefinite
+          ? "Se bloquean hasta que los quites, incluso al reiniciar."
+          : "Solo se bloquean mientras dura la sesión."}
+      </p>
+      {#if indefinite && permanentError}
+        <button onclick={() => syncPermanent()}>
+          {permanentError} Reintentar
+        </button>
+      {:else}
+        {#if !locked}
+          <button
+            class="primary"
+            disabled={pending || busy || !!error}
+            onclick={() => {
+              domain = "";
+              warning = "";
+              picker?.showModal();
+              picker?.querySelector("input")?.focus();
+            }}
+          >
+            <Plus size={19} />Añadir sitio
+          </button>
+        {:else}
+          <p>Podrás editar la lista al terminar la sesión estricta.</p>
+        {/if}
+        {#each selected as site}
+          <div class="row">
+            <Globe size={18} /><span class="flex-1 break-all">
+              {site}
+              {#if (indefinite ? sites : permanent).includes(site)}<span
+                  class="overlap"
+                >
+                  {indefinite ? "También en sesiones" : "También en Siempre"}
+                </span>{/if}
+            </span>
+            {#if !locked}<button
+                class="remove"
+                aria-label={"Quitar " + site}
+                disabled={pending || busy || !!error}
+                onclick={() => toggleDomain(site)}
+              >
+                Quitar
+              </button>{/if}
+          </div>
+        {:else}
+          <p class="empty">Aún no hay sitios en esta lista.</p>
+        {/each}
+      {/if}
+      {#if !linux}<p class="demo">Vista previa sin bloqueo de red</p>{/if}
+      <dialog bind:this={picker} aria-labelledby="picker-title">
+        <div class="picker-head">
+          <div class="flex items-center justify-between">
+            <h2 id="picker-title">
+              {indefinite ? "Bloquear siempre" : "Añadir a la sesión"}
+            </h2>
+            <button aria-label="Cerrar" onclick={() => picker?.close()}>
+              <X size={20} />
+            </button>
+          </div>
+          <form onsubmit={add}>
+            <input
+              aria-label="Buscar o escribir dominio"
+              placeholder="Buscar o escribir un dominio"
+              type="search"
+              bind:value={domain}
+              oninput={() => (warning = "")}
+              required
+            />
+            {#if domain.includes(".") && !catalog.some( (g) => g.domains.includes(domain
+                      .trim()
+                      .toLowerCase()) )}
+              <button
+                class="choice"
+                aria-label="Añadir dominio"
+                disabled={pending || busy || locked || !!error}
+              >
+                <span class="break-all">{domain}</span><Plus size={19} />
+              </button>
+            {/if}
+          </form>
+          {#if warning || permanentError || error || locked}<p role="alert">
+              {warning || permanentError || error || "Sesión estricta en curso"}
+            </p>{/if}
+        </div>
+        <div class="results">
           {#each matches as group}
-            <h2>{group.category}</h2>
+            <h3>{group.category}</h3>
             {#each group.domains as host}
               <button
                 class="choice"
-                aria-pressed={selected.includes(host)}
-                disabled={busy || pending || !!error}
-                onclick={() => toggleDomain(host)}
+                disabled={selected.includes(host) ||
+                  busy ||
+                  pending ||
+                  locked ||
+                  !!error}
+                onclick={() => pick(host)}
               >
                 {host}{#if selected.includes(host)}<Check
                     size={18}
                   />{:else}<Plus size={18} />{/if}
               </button>
             {/each}
-          {:else}<p>
-              No hay coincidencias. Puedes agregar el dominio manualmente.
-            </p>{/each}
-        </details>
-      {/if}
-      <h2>{indefinite ? "Indefinidos" : "Por sesión"} · {selected.length}</h2>
-      {#each selected as site}<div class="row">
-          <Globe size={18} /><span class="flex-1 break-all">
-            {site}
-          </span>{#if !locked}<button
-              aria-label={"Eliminar " + site}
-              disabled={pending || locked || busy || !!error}
-              onclick={() => toggleDomain(site)}
-            >
-              <Trash2 size={17} />
-            </button>{/if}
-        </div>{/each}
-    {/if}
+          {:else}
+            {#if !domain.includes(".")}<p>
+                Escribe el dominio completo, por ejemplo, ejemplo.com.
+              </p>{/if}
+          {/each}
+        </div>
+      </dialog>
+    </div>
   {:else if tab === 2}
     <h1>Horarios</h1>
     <p>

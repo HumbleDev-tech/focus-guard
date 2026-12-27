@@ -10,8 +10,11 @@ for (const width of [360, 960])
     await click("Ajustes");
     await click("True Black");
     await click("Bloqueos");
-    await page.getByLabel("Dominio").fill("https://www.example.com/a");
-    await click("Agregar");
+    await click("Añadir sitio");
+    await page
+      .getByLabel("Buscar o escribir dominio")
+      .fill("https://www.example.com/a");
+    await click("Añadir dominio");
     await click("Inicio");
     await click("Iniciar sesión");
     await click("Finalizar sesión");
@@ -25,7 +28,7 @@ for (const width of [360, 960])
       "rgb(0, 0, 0)",
     );
     await click("Bloqueos");
-    await expect(page.getByLabel("Eliminar example.com")).toHaveCount(0);
+    await expect(page.getByLabel("Quitar example.com")).toHaveCount(0);
   });
 for (const width of [360, 960])
   test("Horario nocturno " + width, async ({ page }) => {
@@ -85,25 +88,29 @@ for (const width of [360, 960])
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).click();
     await click("Bloqueos");
-    await click("Indefinido");
-    await page.getByText("Catálogo de sitios").click();
-    await page.getByLabel("Buscar sitio").fill("youtu");
+    await click("Siempre");
+    await click("Añadir sitio");
+    await page.getByLabel("Buscar o escribir dominio").fill("youtu");
     await click("youtube.com");
-    await expect(
-      page.getByRole("button", { name: "youtube.com", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page.getByLabel("Quitar youtube.com")).toBeVisible();
     await click("Por sesión");
-    await expect(page.getByLabel("Eliminar youtube.com")).toHaveCount(0);
+    await expect(page.getByLabel("Quitar youtube.com")).toHaveCount(0);
     await click("Inicio");
     await click("Iniciar sesión");
     await click("Finalizar sesión");
     await page.reload();
     await click("Bloqueos");
-    await click("Indefinido");
-    await click("Eliminar youtube.com");
-    await expect(page.getByText("Indefinidos · 0")).toBeVisible();
-    await page.getByLabel("Dominio").fill("https://www.example.org/test");
-    await click("Agregar");
-    await expect(page.getByLabel("Eliminar example.org")).toBeVisible();
+    await click("Siempre");
+    await click("Quitar youtube.com");
+    await expect(
+      page.getByText("Aún no hay sitios en esta lista."),
+    ).toBeVisible();
+    await click("Añadir sitio");
+    await page
+      .getByLabel("Buscar o escribir dominio")
+      .fill("https://www.example.org/test");
+    await click("Añadir dominio");
+    await expect(page.getByLabel("Quitar example.org")).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
   });
