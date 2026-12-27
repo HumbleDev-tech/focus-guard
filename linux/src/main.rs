@@ -35,6 +35,9 @@ struct Request {
 const BEGIN: &str = "# BEGIN Focus Guard Rust";
 const END: &str = "# END Focus Guard Rust";
 fn render(input: &str, sites: &[String]) -> Result<String> {
+    render_lists(input, sites, &[])
+}
+fn render_lists(input: &str, sites: &[String], always: &[String]) -> Result<String> {
     let mut text = input.to_owned();
     match (input.matches(BEGIN).count(), input.matches(END).count()) {
         (0, 0) => {}
@@ -50,11 +53,11 @@ fn render(input: &str, sites: &[String]) -> Result<String> {
         }
         _ => return Err("Marcadores ambiguos".into()),
     }
-    if sites.len() > 256 {
+    if sites.len() > 256 || always.len() > 256 {
         return Err("Máximo 256 sitios".into());
     }
     let mut names = BTreeSet::new();
-    for site in sites {
+    for site in sites.iter().chain(always) {
         if site.len() > 253
             || !site.contains('.')
             || site
@@ -106,12 +109,21 @@ struct Engine<'a> {
     state: &'a Path,
 }
 impl Engine<'_> {
+    fn permanent(&self) -> Result<Vec<String>> {
+        match fs::read(self.state.with_file_name("permanent.json")) {
+            Ok(data) => Ok(serde_json::from_slice(&data)?),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(vec![]),
+            Err(e) => Err(e.into()),
+        }
+    }
     fn run(&self, now: u64, req: Option<Request>) -> Result<Option<Session>> {
         let previous: Option<Session> = match fs::read(self.state) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => return Err(e.into()),
         };
+        let current = self.permanent()?;
+        let mut permanent = current.clone();
         let mut next = previous.clone().filter(|s| s.end > now);
         let mut triggered = None;
         if next.is_none()
@@ -126,6 +138,7 @@ impl Engine<'_> {
             let locked = next.as_ref().is_some_and(|s| s.strict);
             match r.action.as_str() {
                 "read" => {}
+                "set_permanent" if !locked => permanent = r.sites,
                 "start" if next.is_none() && (1..=180).contains(&r.minutes) => {
                     next = Some(Session {
                         scheduled: false,
@@ -145,7 +158,18 @@ impl Engine<'_> {
             return Err("hosts debe ser un archivo regular".into());
         }
         let old = fs::read_to_string(self.hosts)?;
-        let updated = render(&old, next.as_ref().map_or(&[], |s| s.sites.as_slice()))?;
+        let updated = render_lists(
+            &old,
+            next.as_ref().map_or(&[], |s| s.sites.as_slice()),
+            &permanent,
+        )?;
+        if current != permanent {
+            save(
+                &self.state.with_file_name("permanent.json"),
+                &serde_json::to_vec(&permanent)?,
+                0o600,
+            )?;
+        }
         // Record intent before changing hosts so restart can reconcile either file.
         if previous != next {
             save(self.state, &serde_json::to_vec(&next)?, 0o600)?
@@ -255,6 +279,51 @@ mod tests {
             strict,
             sites: vec!["example.org".into()],
         })
+    }
+    #[test]
+    fn permanent_survives_restart_and_expiration() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let hosts = dir.path().join("hosts");
+        let state = dir.path().join("session.json");
+        let original = "127.0.0.1 localhost\n";
+        fs::write(&hosts, original)?;
+        let engine = || Engine {
+            hosts: &hosts,
+            state: &state,
+        };
+        let set = |sites: Vec<String>| Request {
+            action: "set_permanent".into(),
+            plan: None,
+            strict: false,
+            minutes: 0,
+            sites,
+        };
+        engine().dispatch(0, set(vec!["example.org".into(), "always.test".into()]))?;
+        fs::write(&hosts, original)?;
+        engine().run(1, None)?;
+        assert!(fs::read_to_string(&hosts)?.contains(":: always.test"));
+        let mut start = req("start", true).unwrap();
+        start.sites.push("temporary.test".into());
+        engine().run(2, Some(start))?;
+        assert_eq!(
+            fs::read_to_string(&hosts)?
+                .matches(":: example.org\n")
+                .count(),
+            1
+        );
+        assert!(engine().dispatch(3, set(vec![])).is_err());
+        engine().run(60002, None)?;
+        let text = fs::read_to_string(&hosts)?;
+        assert!(text.contains(":: example.org") && !text.contains("temporary.test"));
+        assert!(
+            engine()
+                .dispatch(60003, set(vec!["bad\nvalue".into()]))
+                .is_err()
+        );
+        assert_eq!(engine().permanent()?.len(), 2);
+        engine().dispatch(60004, set(vec![]))?;
+        assert_eq!(fs::read_to_string(hosts)?, original);
+        Ok(())
     }
     #[test]
     fn strict_and_restart() -> Result<()> {

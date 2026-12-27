@@ -92,6 +92,14 @@ impl Engine<'_> {
         )
     }
     pub fn dispatch(&self, now: u64, r: Request) -> Result<serde_json::Value> {
+        if r.action == "permanent" || r.action == "set_permanent" {
+            if r.action == "set_permanent" {
+                self.run(now, Some(r))?;
+            } else {
+                self.run(now, None)?;
+            }
+            return Ok(serde_json::to_value(self.permanent()?)?);
+        }
         if r.action == "plan" {
             if let Some(mut p) = r.plan {
                 p.validate()?;

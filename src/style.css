@@ -336,3 +336,22 @@ fieldset small {
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   }
 }
+.catalog {
+  border-block: 1px solid var(--line);
+  margin-top: 18px;
+  padding: 4px 0;
+}
+.catalog summary {
+  padding: 14px 0;
+  cursor: pointer;
+  color: var(--accent);
+}
+.catalog h2 {
+  font-size: 14px;
+  margin: 20px 0 8px;
+}
+.choice {
+  width: 100%;
+  justify-content: space-between;
+  background: transparent;
+}

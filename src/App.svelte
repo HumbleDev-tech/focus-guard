@@ -15,6 +15,7 @@
   } from "@lucide/svelte";
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import "./style.css";
+  import { catalog } from "./catalog";
   const linux =
     isTauri() &&
     /Linux/.test(navigator.userAgent) &&
@@ -235,13 +236,64 @@
     }
   }
   session("read");
+  let indefinite = $state(false),
+    permanent = $state<string[]>([]),
+    pending = $state(false),
+    permanentError = $state(""),
+    search = $state("");
+  const selected = $derived(indefinite ? permanent : sites);
+  const matches = $derived(
+    catalog
+      .map((group) => ({
+        ...group,
+        domains: group.domains.filter(
+          (d) =>
+            d.includes(search.trim().toLowerCase()) ||
+            group.category.toLowerCase().includes(search.trim().toLowerCase()),
+        ),
+      }))
+      .filter((group) => group.domains.length),
+  );
+  async function syncPermanent(list?: string[]) {
+    if (pending) return;
+    pending = true;
+    try {
+      if (linux) {
+        permanent = await invoke<string[]>("session", {
+          action: list ? "set_permanent" : "permanent",
+          sites: list ?? [],
+          minutes: 0,
+          strict: false,
+        });
+      } else {
+        if (list) localStorage.permanent = JSON.stringify(list);
+        permanent = JSON.parse(localStorage.permanent || "[]");
+      }
+      permanentError = "";
+    } catch {
+      permanentError = "No se pudo verificar el bloqueo indefinido.";
+    } finally {
+      pending = false;
+    }
+  }
+  void syncPermanent();
+  function toggleDomain(host: string) {
+    changeSites(
+      selected.includes(host)
+        ? selected.filter((site) => site !== host)
+        : [...selected, host],
+    );
+  }
   function changeSites(list: string[]) {
-    if (locked || busy) return;
+    if (locked || busy || pending) return;
     if (list.length > 256) {
       warning = "Máximo 256 sitios.";
       return;
     }
-    if (linux && active) void session("edit", list);
+    warning = "";
+    if (indefinite) {
+      if (!permanentError) void syncPermanent(list);
+    } else if (linux && active) void session("edit", list);
     else sites = list;
   }
   function add(e: SubmitEvent) {
@@ -264,11 +316,11 @@
           .some((s) => !/^([a-z0-9]|[a-z0-9][a-z0-9-]{0,61}[a-z0-9])$/.test(s))
       )
         throw Error();
-      if (sites.includes(host)) {
+      if (selected.includes(host)) {
         warning = "Ya está en tu lista.";
         return;
       }
-      changeSites([...sites, host]);
+      toggleDomain(host);
       domain = "";
       warning = "";
     } catch {
@@ -359,43 +411,99 @@
                 ? "Bloqueo activo · " + sites.length + " sitios"
                 : "Sitios seleccionados · " + sites.length}
       </p>
+      {#if linux && permanentError}<p>
+          {permanentError}
+        </p>{:else if linux && permanent.length}<p>
+          Bloqueo indefinido · {permanent.length}
+        </p>{/if}
     </section>
   {:else if tab === 1}
     <h1>Bloqueos</h1>
-    <p>
-      {linux
-        ? "Durante la sesión se bloquean estos dominios y variantes habituales en todo el equipo."
-        : "Prepara tu lista de sitios. El bloqueo de red aún no está activo."}
-    </p>
-    {#if !locked}<form class="flex gap-2" onsubmit={add}>
-        <input
-          class="flex-1 min-w-0"
-          aria-label="Dominio"
-          placeholder="ejemplo.com"
-          bind:value={domain}
-          disabled={locked || busy || (!!error && !!active)}
-          required
-        /><button
-          aria-label="Agregar"
-          disabled={locked || busy || (!!error && !!active)}
+    <div class="pair my-4">
+      {#each ["Por sesión", "Indefinido"] as mode, i}
+        <button
+          aria-pressed={indefinite === Boolean(i)}
+          onclick={() => {
+            indefinite = Boolean(i);
+            warning = "";
+            domain = "";
+            search = "";
+          }}
         >
-          <Plus />
+          {mode}
         </button>
-      </form>{:else}<p>
-        Podrás editar los sitios al terminar la sesión estricta.
-      </p>{/if}
-    {#if warning}<p role="alert">{warning}</p>{/if}
-    {#each sites as site, i}<div class="row">
-        <Globe size={18} /><span class="flex-1 break-all">
-          {site}
-        </span>{#if !locked}<button
-            aria-label={"Eliminar " + site}
-            disabled={locked || busy || (!!error && !!active)}
-            onclick={() => changeSites(sites.filter((_, j) => j !== i))}
+      {/each}
+    </div>
+    <p>
+      {indefinite
+        ? "Los cambios se aplican al instante en todo el equipo. El bloqueo continúa al reiniciar y solo termina cuando quitas el sitio."
+        : "Estos sitios se bloquean durante la sesión."}
+      {#if !linux}
+        Vista previa sin bloqueo de red.{/if}
+    </p>
+    {#if indefinite && permanentError}<button onclick={() => syncPermanent()}>
+        {permanentError} Reintentar
+      </button>{:else}
+      {#if !locked}<form class="flex gap-2" onsubmit={add}>
+          <input
+            class="flex-1 min-w-0"
+            aria-label="Dominio"
+            placeholder="ejemplo.com"
+            bind:value={domain}
+            disabled={pending || locked || busy || !!error}
+            required
+          /><button
+            aria-label="Agregar"
+            disabled={pending || locked || busy || !!error}
           >
-            <Trash2 size={17} />
-          </button>{/if}
-      </div>{/each}
+            <Plus />
+          </button>
+        </form>{:else}<p>
+          Podrás editar los sitios al terminar la sesión estricta.
+        </p>{/if}
+      {#if warning}<p role="alert">{warning}</p>{/if}
+      {#if !locked}
+        <details class="catalog">
+          <summary>Catálogo de sitios</summary>
+          <input
+            class="w-full"
+            type="search"
+            placeholder="Buscar sitio o categoría"
+            aria-label="Buscar sitio"
+            bind:value={search}
+          />
+          {#each matches as group}
+            <h2>{group.category}</h2>
+            {#each group.domains as host}
+              <button
+                class="choice"
+                aria-pressed={selected.includes(host)}
+                disabled={busy || pending || !!error}
+                onclick={() => toggleDomain(host)}
+              >
+                {host}{#if selected.includes(host)}<Check
+                    size={18}
+                  />{:else}<Plus size={18} />{/if}
+              </button>
+            {/each}
+          {:else}<p>
+              No hay coincidencias. Puedes agregar el dominio manualmente.
+            </p>{/each}
+        </details>
+      {/if}
+      <h2>{indefinite ? "Indefinidos" : "Por sesión"} · {selected.length}</h2>
+      {#each selected as site}<div class="row">
+          <Globe size={18} /><span class="flex-1 break-all">
+            {site}
+          </span>{#if !locked}<button
+              aria-label={"Eliminar " + site}
+              disabled={pending || locked || busy || !!error}
+              onclick={() => toggleDomain(site)}
+            >
+              <Trash2 size={17} />
+            </button>{/if}
+        </div>{/each}
+    {/if}
   {:else if tab === 2}
     <h1>Horarios</h1>
     <p>
