@@ -1,7 +1,7 @@
 // Only domains are stored. No remote lookups or site icons are needed.
 export const catalog = [
   {
-    category: "Redes sociales",
+    category: "Social media",
     domains: [
       "instagram.com",
       "tiktok.com",
@@ -16,7 +16,7 @@ export const catalog = [
     ],
   },
   {
-    category: "Vídeo y streaming",
+    category: "Video and streaming",
     domains: [
       "youtube.com",
       "youtu.be",
@@ -29,7 +29,7 @@ export const catalog = [
     ],
   },
   {
-    category: "Comunidades y memes",
+    category: "Communities and memes",
     domains: [
       "reddit.com",
       "old.reddit.com",
@@ -40,7 +40,7 @@ export const catalog = [
     ],
   },
   {
-    category: "Mensajería",
+    category: "Messaging",
     domains: [
       "discord.com",
       "web.whatsapp.com",
@@ -49,11 +49,11 @@ export const catalog = [
     ],
   },
   {
-    category: "Compras",
+    category: "Shopping",
     domains: ["mercadolibre.cl", "amazon.com", "aliexpress.com", "temu.com"],
   },
   {
-    category: "Juegos",
+    category: "Games",
     domains: [
       "store.steampowered.com",
       "roblox.com",

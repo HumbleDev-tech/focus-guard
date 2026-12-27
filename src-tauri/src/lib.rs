@@ -34,7 +34,7 @@ fn update(
             minutes,
             strict,
         })),
-        _ => Err("Acción no disponible durante esta sesión".into()),
+        _ => Err("Action unavailable during this session".into()),
     }
 }
 
@@ -49,7 +49,7 @@ fn session(
     sites: Vec<String>,
 ) -> Result<Option<Session>, String> {
     let _ = sites;
-    let _guard = lock.lock().map_err(|_| "Sesión ocupada")?;
+    let _guard = lock.lock().map_err(|_| "Session busy")?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let path = dir.join("session.json");
     let previous = match fs::read(&path) {
@@ -87,8 +87,8 @@ async fn session(
             os::unix::net::UnixStream,
             time::Duration,
         };
-        let mut stream = UnixStream::connect("/run/focus-guard-rs/control")
-            .map_err(|_| "Servicio Linux no disponible. Revisa la instalación de Focus Guard.")?;
+        let mut stream = UnixStream::connect("/run/cabo/control")
+            .map_err(|_| "Linux service unavailable. Check your Cabo installation.")?;
         let io_error = |e: std::io::Error| e.to_string();
         stream
             .set_read_timeout(Some(Duration::from_secs(4)))
@@ -111,20 +111,42 @@ async fn session(
 #[cfg(target_os = "linux")]
 mod desktop;
 #[tauri::command]
-async fn notify(started: bool) {
+async fn set_language(app: tauri::AppHandle, spanish: bool) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::Manager;
+        let menu = app.state::<tauri::menu::Menu<tauri::Wry>>();
+        for (id, en, es) in [
+            ("open", "Open Cabo", "Abrir Cabo"),
+            ("quit", "Quit Cabo", "Salir de Cabo"),
+        ] {
+            if let Some(item) = menu.get(id) {
+                if let Some(entry) = item.as_menuitem() {
+                    entry
+                        .set_text(if spanish { es } else { en })
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+#[tauri::command]
+async fn notify(started: bool, spanish: bool) {
     #[cfg(target_os = "linux")]
     let _ = tauri::async_runtime::spawn_blocking(move || {
         let _ = std::process::Command::new("/usr/bin/notify-send")
             .args([
                 "-i",
-                "focus-guard-cabo",
+                "cabo",
                 "-a",
-                "Focus Guard",
-                "Focus Guard",
-                if started {
-                    "Sesión de concentración iniciada"
-                } else {
-                    "Sesión de concentración finalizada"
+                "Cabo",
+                "Cabo",
+                match (spanish, started) {
+                    (true, true) => "Sesión de concentración iniciada",
+                    (true, false) => "Sesión de concentración finalizada",
+                    (false, true) => "Focus session started",
+                    (false, false) => "Focus session ended",
                 },
             ])
             .status();
@@ -142,9 +164,9 @@ pub fn run() {
         .setup(desktop::setup);
     builder
         .manage(std::sync::Mutex::new(()))
-        .invoke_handler(tauri::generate_handler![session, notify])
+        .invoke_handler(tauri::generate_handler![session, notify, set_language])
         .run(tauri::generate_context!())
-        .expect("Focus Guard");
+        .expect("Cabo");
 }
 #[cfg(not(target_os = "linux"))]
 #[test]

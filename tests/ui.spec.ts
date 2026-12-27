@@ -1,76 +1,76 @@
 import { test, expect } from "@playwright/test";
 for (const width of [360, 960])
-  test("Focus Guard " + width, async ({ page }) => {
+  test("Cabo " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     await page.goto("/");
     await expect(page.getByText("25:00")).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).click();
-    await click("Ajustes");
+    await click("Settings");
     await click("True Black");
-    await click("Bloqueos");
-    await click("Añadir sitio");
+    await click("Blocks");
+    await click("Add site");
     await page
-      .getByLabel("Buscar o escribir dominio")
+      .getByLabel("Search or enter domain")
       .fill("https://www.example.com/a");
-    await click("Añadir dominio");
-    await click("Inicio");
-    await click("Iniciar sesión");
-    await click("Finalizar sesión");
-    await click("Estricto");
+    await click("Add domain");
+    await click("Home");
+    await click("Start session");
+    await click("End session");
+    await click("Strict");
     page.once("dialog", (dialog) => dialog.accept());
-    await click("Iniciar sesión");
+    await click("Start session");
     await page.reload();
-    await expect(page.getByText("Sesión estricta")).toBeVisible();
+    await expect(page.getByText("Strict session")).toBeVisible();
     await expect(page.locator("body")).toHaveCSS(
       "background-color",
       "rgb(0, 0, 0)",
     );
-    await click("Bloqueos");
-    await expect(page.getByLabel("Quitar example.com")).toHaveCount(0);
+    await click("Blocks");
+    await expect(page.getByLabel("Remove example.com")).toHaveCount(0);
   });
 for (const width of [360, 960])
-  test("Horario nocturno " + width, async ({ page }) => {
+  test("Overnight schedule " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     await page.goto("/");
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).click();
-    await click("Horarios");
-    await page.getByLabel("Activar horario").check();
-    await click("Domingo");
-    await page.getByLabel("Desde").fill("23:00");
-    await page.getByLabel("Hasta").fill("23:00");
-    await expect(page.getByText("Guardar horario")).toBeDisabled();
-    await page.getByLabel("Hasta").fill("06:00");
-    await expect(page.getByText("Termina al día siguiente.")).toBeVisible();
+    await click("Schedule");
+    await page.getByLabel("Enable schedule").check();
+    await click("Sunday");
+    await page.getByLabel("From").fill("23:00");
+    await page.getByLabel("Until").fill("23:00");
+    await expect(page.getByText("Save schedule")).toBeDisabled();
+    await page.getByLabel("Until").fill("06:00");
+    await expect(page.getByText("Ends the next day.")).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
-    await click("Guardar horario");
+    await click("Save schedule");
     await page.reload();
-    await click("Horarios");
-    await expect(page.getByLabel("Activar horario")).toBeChecked();
-    await expect(page.getByLabel("Desde")).toHaveValue("23:00");
-    await expect(page.getByRole("button", { name: "Domingo" })).toHaveAttribute(
+    await click("Schedule");
+    await expect(page.getByLabel("Enable schedule")).toBeChecked();
+    await expect(page.getByLabel("From")).toHaveValue("23:00");
+    await expect(page.getByRole("button", { name: "Sunday" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
   });
-test("Acentos y controles contextuales", async ({ page }) => {
+test("Accents and contextual controls", async ({ page }) => {
   await page.goto("/");
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
-  await click("Horarios");
-  await expect(page.getByLabel("Desde")).toBeHidden();
-  await click("Ajustes");
-  await click("Azul");
+  await click("Schedule");
+  await expect(page.getByLabel("From")).toBeHidden();
+  await click("Settings");
+  await click("Blue");
   await click("True Black");
   await page.reload();
-  await click("Ajustes");
-  await expect(page.getByRole("button", { name: "Azul" })).toHaveAttribute(
+  await click("Settings");
+  await expect(page.getByRole("button", { name: "Blue" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await click("Inicio");
+  await click("Home");
   for (const [width, height] of [
     [320, 640],
     [844, 390],
@@ -79,44 +79,42 @@ test("Acentos y controles contextuales", async ({ page }) => {
     [1920, 1080],
   ]) {
     await page.setViewportSize({ width, height });
-    await expect(page.getByText("Iniciar sesión")).toBeInViewport();
+    await expect(page.getByText("Start session")).toBeInViewport();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
   }
 });
 for (const width of [360, 960])
-  test("Catálogo y bloqueo indefinido " + width, async ({ page }) => {
+  test("Catalog and always-on blocking " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     await page.goto("/");
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).click();
-    await click("Bloqueos");
-    await click("Siempre");
-    await click("Añadir sitio");
-    await page.getByLabel("Buscar o escribir dominio").fill("youtu");
+    await click("Blocks");
+    await click("Always");
+    await click("Add site");
+    await page.getByLabel("Search or enter domain").fill("youtu");
     await click("youtube.com");
     await expect(page.getByRole("dialog")).toBeHidden();
-    await expect(page.getByLabel("Quitar youtube.com")).toBeVisible();
-    await click("Por sesión");
-    await expect(page.getByLabel("Quitar youtube.com")).toHaveCount(0);
-    await click("Inicio");
-    await click("Iniciar sesión");
-    await click("Finalizar sesión");
+    await expect(page.getByLabel("Remove youtube.com")).toBeVisible();
+    await click("In session");
+    await expect(page.getByLabel("Remove youtube.com")).toHaveCount(0);
+    await click("Home");
+    await click("Start session");
+    await click("End session");
     await page.reload();
-    await click("Bloqueos");
-    await click("Siempre");
-    await click("Quitar youtube.com");
-    await expect(
-      page.getByText("Aún no hay sitios en esta lista."),
-    ).toBeVisible();
-    await click("Añadir sitio");
+    await click("Blocks");
+    await click("Always");
+    await click("Remove youtube.com");
+    await expect(page.getByText("No sites on this list yet.")).toBeVisible();
+    await click("Add site");
     await page
-      .getByLabel("Buscar o escribir dominio")
+      .getByLabel("Search or enter domain")
       .fill("https://www.example.org/test");
-    await click("Añadir dominio");
-    await expect(page.getByLabel("Quitar example.org")).toBeVisible();
+    await click("Add domain");
+    await expect(page.getByLabel("Remove example.org")).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
   });
-test("Menú flotante horizontal centrado y sin solapamiento", async ({
+test("Floating horizontal navigation is centered without overlap", async ({
   page,
 }) => {
   await page.goto("/");
@@ -139,11 +137,11 @@ test("Menú flotante horizontal centrado y sin solapamiento", async ({
       .locator("button")
       .evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().top));
     expect(new Set(buttons).size).toBe(1);
-    const start = (await page.getByText("Iniciar sesión").boundingBox())!;
+    const start = (await page.getByText("Start session").boundingBox())!;
     expect(start.y + start.height).toBeLessThan(box.y);
   }
 });
-test("En 1440p el reloj crece y los controles ocupan la segunda columna", async ({
+test("At 1440p the dial scales up and controls occupy the second column", async ({
   page,
 }) => {
   await page.goto("/");
@@ -161,11 +159,11 @@ test("En 1440p el reloj crece y los controles ocupan la segunda columna", async 
       await page.evaluate(() => document.documentElement.scrollHeight),
     ).toBe(height);
   }
-  await page.getByText("Iniciar sesión").click();
+  await page.getByText("Start session").click();
   const active = (await page.locator(".dial").boundingBox())!;
   expect(Math.abs(active.x + active.width / 2 - 1280)).toBeLessThan(1);
 });
-test("Cabo y sus cuatro tonos conservan contraste, tema y selección", async ({
+test("Cabo and its four tones keep contrast, theme, and selection", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
@@ -173,15 +171,15 @@ test("Cabo y sus cuatro tonos conservan contraste, tema y selección", async ({
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await expect(page.locator(".beacon")).toBeVisible();
-  await click("Ajustes");
+  await click("Settings");
   const lighthouse = page
     .getByRole("button", { name: "Cabo", exact: true })
     .locator("img");
   await lighthouse.evaluate((img: HTMLImageElement) => img.decode());
   await expect(lighthouse).toHaveJSProperty("naturalWidth", 512);
-  for (const theme of ["Claro", "Oscuro", "True Black"]) {
+  for (const theme of ["Light", "Dark", "True Black"]) {
     await click(theme);
-    for (const name of ["Cabo", "Marino", "Marfil", "Teja", "Verde mar"]) {
+    for (const name of ["Cabo", "Navy", "Ivory", "Terracotta", "Sea green"]) {
       await click(name);
       if (theme === "True Black")
         await expect(page.locator("body")).toHaveCSS(
@@ -189,9 +187,9 @@ test("Cabo y sus cuatro tonos conservan contraste, tema y selección", async ({
           "rgb(0, 0, 0)",
         );
       expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
-      await click("Inicio");
+      await click("Home");
       const ratio = await page
-        .getByRole("button", { name: "Iniciar sesión" })
+        .getByRole("button", { name: "Start session" })
         .evaluate((el) => {
           const style = getComputedStyle(el);
           const lum = (color: string) => {
@@ -208,13 +206,43 @@ test("Cabo y sus cuatro tonos conservan contraste, tema y selección", async ({
           return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         });
       expect(ratio).toBeGreaterThanOrEqual(4.5);
-      await click("Ajustes");
+      await click("Settings");
     }
   }
   await page.reload();
-  await click("Ajustes");
-  await expect(page.getByRole("button", { name: "Verde mar" })).toHaveAttribute(
+  await click("Settings");
+  await expect(page.getByRole("button", { name: "Sea green" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+});
+test("Switching languages preserves the session and saved preferences", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await click("Settings");
+  await click("Blue");
+  await click("Home");
+  await click("Start session");
+  await click("Settings");
+  await click("Español");
+  await expect(page.getByRole("heading", { name: "Ajustes" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await click("Finalizar sesión");
+  await click("Ajustes");
+  await expect(page.getByRole("button", { name: "Azul" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await click("English");
+  await click("Blocks");
+  await click("Add site");
+  await page.getByLabel("Search or enter domain").fill("social media");
+  await expect(
+    page.getByRole("button", { name: "instagram.com" }),
+  ).toBeVisible();
 });

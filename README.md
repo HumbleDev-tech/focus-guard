@@ -1,36 +1,44 @@
-# Focus Guard
+# Cabo
 
-<img src="static/icon.svg" alt="Faro de Cabo" width="84">
+<img src="static/icon.svg" alt="Cabo lighthouse" width="84">
 
-Sesiones manuales y programadas de concentración con Tauri 2, Svelte 5 y un servicio independiente en Rust para Linux con systemd. La interfaz se ejecuta sin privilegios. El servicio limita el control a la cuenta que lo instala y aplica las reglas a todo el equipo.
+*Formerly Focus Guard.*
 
-## Apariencia
+Manual and scheduled focus sessions built with Tauri 2, Svelte 5, and a standalone Rust systemd service for Linux. The interface runs unprivileged. The service restricts control to the installing user account and applies blocking rules system-wide.
 
-En **Ajustes → Color de acento** puedes elegir **Cabo** o usar Marino, Marfil, Teja y Verde mar por separado. La paleta se adapta al modo claro u oscuro y conserva el negro puro en True Black. Si actualizas, tu elección anterior se mantiene.
+The interface defaults to English and lets you switch between **English** and **Español** in **Settings → Language**, updating the system tray menu and desktop notifications on Linux.
 
-[Ver Cabo en pantalla ancha](design/previews/cabo-1440p.png) · [Modo claro](design/previews/cabo-claro.png) · [True Black](design/previews/cabo-oled.png)
+## Appearance
 
-## Instalación en Arch Linux y CachyOS x86_64
+In **Settings → Accent color**, choose **Cabo** or use Navy, Ivory, Terracotta, and Sea green individually. The palette adapts to light and dark modes and preserves pure black in True Black.
 
-Descarga el [instalador de la última versión](https://github.com/HumbleDev-tech/focus-guard/releases/latest/download/install-arch.sh), revísalo y ejecuta desde la carpeta de descarga como usuario de escritorio.
+[Cabo on widescreen](design/previews/cabo-1440p.png) · [Light mode](design/previews/cabo-claro.png) · [True Black](design/previews/cabo-oled.png)
+
+## Installation on Arch Linux and CachyOS x86_64
+
+Download the [latest installer](https://github.com/HumbleDev-tech/focus-guard/releases/latest/download/install-arch.sh), review it, and run it from the download folder as your desktop user.
 
 ```bash
 bash install-arch.sh
 ```
 
-Requiere permisos administrativos. Registra la clave de firma en el llavero de pacman, añade el repositorio focusguard al final de /etc/pacman.conf e instala la aplicación y el servicio. La huella de la clave es `74CD 22F9 B3C0 F443 2844 B544 9B84 747E 93C4 A56A`. La confianza de pacman en la clave es global. Verifica la huella por un canal independiente antes de instalar.
+Administrator privileges are required. The installer adds the signing key to the pacman keyring, appends the `focusguard` repository to `/etc/pacman.conf` (kept under that name for seamless upgrades from Focus Guard), and installs Cabo and `cabo.service`. The key fingerprint is `74CD 22F9 B3C0 F443 2844 B544 9B84 747E 93C4 A56A`. Pacman trusts this key globally. Verify the fingerprint through an independent channel before installing.
 
-Las actualizaciones se aplican con el gestor de actualizaciones habitual o mediante `sudo pacman -Syu`. Sal desde la bandeja y abre la interfaz de nuevo para cargar el nuevo ejecutable. No se programan actualizaciones desatendidas. Para desinstalar ejecuta `sudo pacman -R focus-guard`. Para retirar también el repositorio elimina su sección de /etc/pacman.conf y ejecuta `sudo pacman-key --delete 74CD22F9B3C0F4432844B5449B84747E93C4A56A`.
+Updates arrive through your usual update manager or `sudo pacman -Syu`. Quit from the system tray and reopen Cabo to load the new binary. Unattended updates are not configured. To uninstall, run `sudo pacman -R cabo`. To remove the repository as well, delete the `[focusguard]` section from `/etc/pacman.conf` and run `sudo pacman-key --delete 74CD22F9B3C0F4432844B5449B84747E93C4A56A`.
 
-En la versión Python termina los bloqueos antes de migrar. No se importan sus reglas. Si instalaste el lanzador de desarrollo, retíralo de ~/.local/share/applications antes de abrir la nueva versión.
+### Upgrading from Focus Guard 2.x
 
-## Publicación de Arch
+The `cabo` package declares `provides`, `conflicts`, and `replaces` for `focus-guard`. Upgrading with `sudo pacman -Syu` automatically replaces the package, copies `/etc/focus-guard-rs.conf` to `/etc/cabo.conf`, migrates `/var/lib/focus-guard-rs/{session,permanent,plan}.json` to `/var/lib/cabo/`, and enables `cabo.service`.
 
-Desde Arch x86_64 con base-devel, las herramientas de compilación, GnuPG y GitHub CLI, actualiza la versión en package.json, los archivos de Tauri y PKGBUILD. Usa `packaging/arch/build.sh` para construir y firmar con la clave local del mantenedor. Prueba el paquete, sube el commit a main y ejecuta `packaging/arch/publish.sh`. Cada nueva release marcada como latest debe incluir el paquete y las bases firmadas. Para Android usa versiones separadas sin marcar como latest. Conserva una copia privada cifrada de la clave fuera del repositorio.
+Because the Tauri application identifier changed to `com.humbledev.cabo`, interface preferences (accent color, theme, and language) reset to the defaults (`Cabo`, `System`, `English`). If you used the legacy Python version, end any active blocks before migrating; its rules are not imported. If you installed a development launcher, remove it from `~/.local/share/applications` before opening the new version.
 
-## Compilación manual en Linux
+## Arch Release Publishing
 
-Necesitas Node, Rust estable, las dependencias de compilación de Tauri 2 y un archivo /etc/hosts regular. Desde la raíz del proyecto ejecuta como usuario normal:
+On Arch x86_64 with `base-devel`, build tooling, GnuPG, and GitHub CLI, update the version in `package.json`, `package-lock.json`, `linux/Cargo.toml`, the Tauri config files, and `PKGBUILD`. Run `packaging/arch/build.sh` to build and sign with the maintainer's local key. Test the package, push the commit to `main`, and run `packaging/arch/publish.sh`. Every release marked as `latest` must include the package and signed repository databases (`focusguard.db` and `focusguard.files`). Use separate pre-releases (not marked `latest`) for Android. Keep an encrypted private backup of the signing key outside the repository.
+
+## Manual Linux Build
+
+You need Node, stable Rust, the Tauri 2 build dependencies, and a regular `/etc/hosts` file. From the project root, run as a normal user:
 
 ```bash
 npm ci
@@ -39,36 +47,36 @@ linux/install.sh
 linux/launcher.sh
 ```
 
-Si Rust está instalado dentro del proyecto, activa el entorno antes de compilar.
+If Rust is installed inside the project, activate the local toolchain before building:
 
 ```bash
 export RUSTUP_HOME="$PWD/.tools/rustup" CARGO_HOME="$PWD/.tools/cargo" PATH="$PWD/.tools/cargo/bin:$PATH"
 ```
 
-Para sustituir la [versión anterior](https://github.com/HumbleDev-tech/focus-guard/tree/legacy-python) activa y habilitada, termina sus bloqueos y reemplaza el paso linux/install.sh por los dos comandos siguientes. Se conserva su configuración, sin importar listas ni horarios.
+To replace an active and enabled legacy service (`focus-guard-rs.service` or the [previous Python version](https://github.com/HumbleDev-tech/focus-guard/tree/legacy-python)), end its blocks and replace the `linux/install.sh` step with:
 
 ```bash
 cargo build --locked --release --manifest-path linux/Cargo.toml
 pkexec "$PWD/linux/switch.sh"
 ```
 
-## Uso y recuperación
+## Usage and Recovery
 
-Abre Focus Guard, añade dominios en Bloqueos y empieza una sesión desde Inicio. Con la lista vacía solo corre el temporizador. En modo flexible puedes modificar sitios o terminar antes. El servicio rechaza cambios y cancelaciones durante una sesión estricta. La sesión continúa al cerrar la ventana y se recupera al reiniciar.
+Open Cabo, add domains in **Blocks**, and start a session from **Home**. With an empty list, only the timer runs. In flexible mode, you can edit sites or end the session early. The service rejects edits and cancellations during a strict session. Active sessions continue when you close the window and are restored after a reboot.
 
-Se incluyen el dominio y las variantes www, m, mobile, music y app. Añade otros subdominios explícitamente. La caché, conexiones abiertas o resolutores que ignoran hosts pueden evitar el bloqueo. No protege contra un administrador. Android sigue pendiente.
+The base domain plus the `www`, `m`, `mobile`, `music`, and `app` variants are included automatically. Add other subdomains explicitly. Caching, open connections, or DNS resolvers that bypass `/etc/hosts` can circumvent blocking. This does not protect against an administrator. Android support is still pending.
 
-Consulta el servicio con `systemctl status focus-guard-rs`. Si se interrumpe, ejecuta `sudo systemctl restart focus-guard-rs` para reconciliar los bloqueos. Espera al final de la sesión antes de deshabilitarlo. En caso de fallo permanente, detén el servicio y elimina con sudoedit únicamente el bloque entre las líneas BEGIN Focus Guard Rust y END Focus Guard Rust en /etc/hosts, incluidos ambos marcadores.
+Check the service with `systemctl status cabo`. If it is interrupted, run `sudo systemctl restart cabo` to reconcile blocks. Wait until a session ends before disabling the service. In case of permanent failure, stop the service and use `sudoedit` to remove only the block between `# BEGIN Cabo` and `# END Cabo` in `/etc/hosts`, including both markers.
 
-## Horario y bandeja en Linux
+## Schedule and System Tray on Linux
 
-En Horarios puedes guardar una franja semanal, elegir días de inicio y terminar al día siguiente. Se usa la hora local. Al guardar se copia la lista de sitios actual. Vuelve a guardar el horario para actualizar esa copia. Si la franja ya empezó, la sesión puede comenzar de inmediato. No se sustituye una sesión en curso. Al terminar, se aplica el tiempo restante de la franja si corresponde. Una sesión flexible cancelada no se repite dentro de la misma franja.
+In **Schedule**, you can save a weekly time window, choose start days, and span overnight into the next day. Local device time is used. Saving copies the current **In session** site list; save the schedule again to update that copy. If the scheduled window has already begun, the session may start immediately. It does not replace an active session. Once an active session ends, the remaining scheduled time is applied if still in range. Canceling a flexible scheduled session prevents it from restarting during the same window.
 
-El servicio ejecuta el horario aunque la interfaz esté cerrada. En KDE, cerrar la ventana deja la aplicación en la bandeja. Para recibir avisos instala notify-send (libnotify), deja abierta la aplicación o su icono y activa los avisos en Ajustes. Salir desde la bandeja detiene los avisos. Para compilar con bandeja se necesita la biblioteca de desarrollo de Ayatana AppIndicator.
+The service runs the schedule even when the interface is closed. On KDE, closing the window minimizes Cabo to the system tray. For notifications, install `notify-send` (`libnotify`), keep the app or tray icon running, and enable notifications in **Settings**. Quitting from the tray stops notifications. Building with tray support requires the Ayatana AppIndicator development library.
 
-## Desarrollo y pruebas
+## Development and Testing
 
-El navegador simula el temporizador sin cambiar el sistema. Las pruebas de Rust usan archivos temporales.
+In the browser, the timer is simulated without modifying the system. Rust tests run against temporary files.
 
 ```bash
 npm run check
@@ -78,8 +86,8 @@ npm test
 cargo test --manifest-path linux/Cargo.toml
 ```
 
-## Bloqueos indefinidos desde la versión 2.1
+## Always-On Blocks
 
-En **Bloqueos → Siempre → Añadir sitio** busca entre 36 dominios o escribe uno nuevo. Cada selección se aplica inmediatamente en todo el equipo y se guarda en `/var/lib/focus-guard-rs/permanent.json`. No hay sitios seleccionados por defecto. El servicio de systemd vuelve a aplicar la lista durante el arranque sin necesidad de iniciar sesión en el escritorio. Quita un dominio de la lista para cancelar su bloqueo indefinido.
+In **Blocks → Always → Add site**, search among 36 built-in domains or enter a custom one. Each selection applies immediately system-wide and is saved to `/var/lib/cabo/permanent.json`. No sites are selected by default. The systemd service reapplies the list at boot without requiring a desktop login. Remove a domain from the list to stop blocking it indefinitely.
 
-La lista **Por sesión** se mantiene separada. Si un dominio aparece en ambas listas, el bloqueo continúa mientras cualquiera de ellas lo requiera. Una sesión estricta deshabilita la edición de las dos listas hasta que termine. Los horarios solo copian los sitios de la lista por sesión. El catálogo y los dominios personalizados funcionan sin consultas a servicios externos.
+The **In session** list stays separate. If a domain appears on both lists, it remains blocked as long as either list requires it. A strict session disables editing on both lists until it ends. Schedules only copy sites from the **In session** list. The built-in catalog and custom domains work without any external network requests.

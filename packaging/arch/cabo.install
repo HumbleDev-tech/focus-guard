@@ -1,0 +1,47 @@
+migrate_legacy() {
+  if [ -f /etc/focus-guard-rs.conf ] && [ ! -f /etc/cabo.conf ]; then
+    uid=$(sed -n 's/^FOCUS_UID=//p' /etc/focus-guard-rs.conf | head -n 1)
+    case "$uid" in
+      ''|0*|*[!0-9]*) ;;
+      *)
+        printf 'CABO_UID=%s\n' "$uid" > /etc/cabo.conf
+        chmod 0644 /etc/cabo.conf
+        ;;
+    esac
+  fi
+  if [ -d /var/lib/focus-guard-rs ]; then
+    install -dm700 /var/lib/cabo
+    for file in session.json permanent.json plan.json; do
+      if [ -f "/var/lib/focus-guard-rs/$file" ] && [ ! -e "/var/lib/cabo/$file" ]; then
+        install -Dm600 "/var/lib/focus-guard-rs/$file" "/var/lib/cabo/$file"
+      fi
+    done
+  fi
+}
+
+post_install() {
+  migrate_legacy
+  if [ -f /etc/cabo.conf ]; then
+    systemctl daemon-reload
+    systemctl enable cabo.service
+    systemctl restart cabo.service
+    echo 'Migrated existing configuration to Cabo and started cabo.service.'
+  else
+    echo 'Run cabo-setup once as your desktop user.'
+  fi
+}
+
+post_upgrade() {
+  migrate_legacy
+  if [ -f /etc/cabo.conf ]; then
+    systemctl daemon-reload
+    systemctl try-restart cabo.service
+  else
+    echo 'Run cabo-setup once as your desktop user.'
+  fi
+}
+
+pre_remove() {
+  systemctl disable --now cabo.service || true
+  /usr/lib/cabo/service --cleanup
+}

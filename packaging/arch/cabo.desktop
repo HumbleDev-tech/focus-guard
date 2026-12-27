@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Cabo
+Comment=Focus timer and website blocker
+Comment[es]=Sesiones de concentración y bloqueo de sitios
+Type=Application
+Exec=/usr/bin/cabo
+Icon=cabo
+StartupWMClass=cabo
+Terminal=false
+Categories=Utility;

@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=Focus Guard
-Comment=Sesiones de concentración
-Type=Application
-Exec=/usr/bin/focus-guard
-Icon=focus-guard-cabo
-StartupWMClass=focus-guard
-Terminal=false
-Categories=Utility;

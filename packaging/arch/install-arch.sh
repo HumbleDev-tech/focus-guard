@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 if (( EUID )); then exec sudo bash "$0"; fi
-[[ $(uname -m) == x86_64 && -n ${PKEXEC_UID:-${SUDO_UID:-}} ]] || { echo "Ejecuta como usuario de escritorio en Arch x86_64"; exit 1; }
-if grep -q FOCUS-GUARD-BLOCK-START /etc/hosts; then echo "Finaliza el bloqueo de Python antes de instalar."; exit 1; fi
+[[ $(uname -m) == x86_64 && -n ${PKEXEC_UID:-${SUDO_UID:-}} ]] || { echo "Run as a desktop user on Arch x86_64"; exit 1; }
+if grep -q FOCUS-GUARD-BLOCK-START /etc/hosts; then echo "End the Python blocks before installing."; exit 1; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 key=74CD22F9B3C0F4432844B5449B84747E93C4A56A
@@ -34,5 +34,5 @@ if ! pacman-conf --repo-list | grep -Fxq focusguard; then
   printf '\n' >>/etc/pacman.conf
   cat "$work/repo" >>/etc/pacman.conf
 fi
-pacman -S --needed --noconfirm focusguard/focus-guard
-/usr/bin/focus-guard-setup
+pacman -S --needed --noconfirm focusguard/cabo
+/usr/bin/cabo-setup

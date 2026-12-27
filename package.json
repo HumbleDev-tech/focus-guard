@@ -1,7 +1,7 @@
 {
-  "name": "focus-guard",
-  "version": "2.2.1",
-  "description": "",
+  "name": "cabo",
+  "version": "3.0.0",
+  "description": "Local focus timer and website blocker for Linux",
   "type": "module",
   "scripts": {
     "dev": "vite dev",

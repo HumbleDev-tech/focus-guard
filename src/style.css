@@ -16,11 +16,11 @@
   --surface: #101010;
   --line: #242424;
 }
-:root[data-theme="Claro"] {
+:root[data-theme="Light"] {
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
-  :root[data-theme="Sistema"] {
+  :root[data-theme="System"] {
     color-scheme: light;
   }
 }

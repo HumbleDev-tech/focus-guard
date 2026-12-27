@@ -13,13 +13,14 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let menu = MenuBuilder::new(app)
-        .text("open", "Abrir Focus Guard")
+        .text("open", "Open Cabo")
         .separator()
-        .text("quit", "Salir de la interfaz")
+        .text("quit", "Quit Cabo")
         .build()?;
+    app.manage(menu.clone());
     let tray = TrayIconBuilder::new()
         .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("Focus Guard")
+        .tooltip("Cabo")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app),

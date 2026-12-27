@@ -32,8 +32,8 @@ struct Request {
     strict: bool,
     sites: Vec<String>,
 }
-const BEGIN: &str = "# BEGIN Focus Guard Rust";
-const END: &str = "# END Focus Guard Rust";
+const BEGIN: &str = "# BEGIN Cabo";
+const END: &str = "# END Cabo";
 fn render(input: &str, sites: &[String]) -> Result<String> {
     render_lists(input, sites, &[])
 }
@@ -44,17 +44,19 @@ fn render_lists(input: &str, sites: &[String], always: &[String]) -> Result<Stri
         (1, 1) => {
             let start = input
                 .find(&format!("\n{BEGIN}\n"))
-                .ok_or("Inicio inválido")?;
-            let end = input.find(&format!("\n{END}\n")).ok_or("Fin inválido")?;
+                .ok_or("Invalid start marker")?;
+            let end = input
+                .find(&format!("\n{END}\n"))
+                .ok_or("Invalid end marker")?;
             if end <= start {
-                return Err("Orden inválido".into());
+                return Err("Invalid marker order".into());
             }
             text.replace_range(start..end + END.len() + 2, "");
         }
-        _ => return Err("Marcadores ambiguos".into()),
+        _ => return Err("Ambiguous markers".into()),
     }
     if sites.len() > 256 || always.len() > 256 {
-        return Err("Máximo 256 sitios".into());
+        return Err("Maximum 256 sites".into());
     }
     let mut names = BTreeSet::new();
     for site in sites.iter().chain(always) {
@@ -76,7 +78,7 @@ fn render_lists(input: &str, sites: &[String], always: &[String]) -> Result<Stri
                         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
             })
         {
-            return Err("Dominio inválido".into());
+            return Err("Invalid domain".into());
         }
         for prefix in ["", "www.", "m.", "mobile.", "music.", "app."] {
             let name = format!("{prefix}{site}");
@@ -150,12 +152,12 @@ impl Engine<'_> {
                 }
                 "stop" if !locked => next = None,
                 "edit" if !locked && next.is_some() => next.as_mut().unwrap().sites = r.sites,
-                _ => return Err("Operación no permitida en la sesión actual".into()),
+                _ => return Err("Action unavailable during the current session.".into()),
             }
         }
         let meta = fs::symlink_metadata(self.hosts)?;
         if !meta.is_file() {
-            return Err("hosts debe ser un archivo regular".into());
+            return Err("The hosts file must be a regular file.".into());
         }
         let old = fs::read_to_string(self.hosts)?;
         let updated = render_lists(
@@ -176,7 +178,7 @@ impl Engine<'_> {
         }
         if updated != old {
             if fs::read_to_string(self.hosts)? != old {
-                return Err("hosts cambió durante la operación".into());
+                return Err("The hosts file changed during the operation.".into());
             }
             save(
                 self.hosts,
@@ -201,7 +203,7 @@ fn request(stream: &UnixStream) -> Result<Request> {
     let mut buf = Vec::new();
     stream.take(100_001).read_to_end(&mut buf)?;
     if buf.len() > 100_000 {
-        return Err("Solicitud demasiado grande".into());
+        return Err("Request too large".into());
     }
     Ok(serde_json::from_slice(&buf)?)
 }
@@ -232,7 +234,7 @@ fn serve(engine: Engine, listener: UnixListener) -> Result<()> {
                 let _ = serde_json::to_writer(&mut stream, &result);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(_) => return Err("Socket cerrado".into()),
+            Err(_) => return Err("Socket closed".into()),
         }
     }
 }
@@ -240,7 +242,7 @@ fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--cleanup") {
         let hosts = Path::new("/etc/hosts");
         if !fs::symlink_metadata(hosts)?.is_file() {
-            return Err("hosts debe ser un archivo regular".into());
+            return Err("The hosts file must be a regular file.".into());
         }
         let original = fs::read_to_string(hosts)?;
         let cleaned = render(&original, &[])?;
@@ -253,8 +255,8 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let uid: u32 = std::env::args().nth(1).ok_or("UID requerido")?.parse()?;
-    let socket = "/run/focus-guard-rs/control";
+    let uid: u32 = std::env::args().nth(1).ok_or("UID required")?.parse()?;
+    let socket = "/run/cabo/control";
     let _ = fs::remove_file(socket);
     let listener = UnixListener::bind(socket)?;
     fs::set_permissions(socket, fs::Permissions::from_mode(0o600))?;
@@ -262,7 +264,7 @@ fn main() -> Result<()> {
     serve(
         Engine {
             hosts: Path::new("/etc/hosts"),
-            state: Path::new("/var/lib/focus-guard-rs/session.json"),
+            state: Path::new("/var/lib/cabo/session.json"),
         },
         listener,
     )
@@ -330,7 +332,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let hosts = dir.path().join("hosts");
         let state = dir.path().join("session");
-        let original = "127.0.0.1 localhost\n# sin salto final";
+        let original = "127.0.0.1 localhost\n# no trailing newline";
         fs::write(&hosts, original)?;
         let e = Engine {
             hosts: &hosts,

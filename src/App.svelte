@@ -13,11 +13,22 @@
   } from "@lucide/svelte";
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import "./style.css";
+  import { translate } from "./i18n";
   import { catalog } from "./catalog";
+  let language = $state(localStorage.language === "es" ? "es" : "en");
+  const tr = (text: string) => translate(language, text);
   const linux =
     isTauri() &&
     /Linux/.test(navigator.userAgent) &&
     !/Android/.test(navigator.userAgent);
+  $effect(() => {
+    localStorage.language = language;
+    document.documentElement.lang = language;
+    if (linux)
+      void invoke("set_language", { spanish: language === "es" }).catch(
+        console.error,
+      );
+  });
   type Session = {
     scheduled?: boolean;
     sites?: string[];
@@ -26,10 +37,10 @@
     strict: boolean;
   };
   const tabs = [
-    ["Inicio", Timer],
-    ["Bloqueos", Globe],
-    ["Horarios", CalendarClock],
-    ["Ajustes", Settings2],
+    ["Home", Timer],
+    ["Blocks", Globe],
+    ["Schedule", CalendarClock],
+    ["Settings", Settings2],
   ] as const;
   let tab = $state(0),
     minutes = $state(25),
@@ -42,18 +53,18 @@
     warning = $state("");
   // Light surfaces need ink tones, while dark surfaces need lighter tints.
   const coast = [
-    ["Marino", "#163342", "#93c4df"],
-    ["Marfil", "#78591e", "#f2e5be"],
-    ["Teja", "#a23926", "#ff9579"],
-    ["Verde mar", "#305f62", "#96c5c1"],
+    ["Navy", "#163342", "#93c4df"],
+    ["Ivory", "#78591e", "#f2e5be"],
+    ["Terracotta", "#a23926", "#ff9579"],
+    ["Sea green", "#305f62", "#96c5c1"],
   ];
   const classic = [
-    ["Violeta", "#6939af", "#c7a6ff"],
-    ["Menta", "#12633d", "#91edbc"],
-    ["Azul", "#1657ab", "#91c5ff"],
-    ["Rosa", "#99275d", "#ffa4ce"],
-    ["Ámbar", "#804400", "#ffc577"],
-    ["Gris", "#424951", "#dee1e6"],
+    ["Violet", "#6939af", "#c7a6ff"],
+    ["Mint", "#12633d", "#91edbc"],
+    ["Blue", "#1657ab", "#91c5ff"],
+    ["Pink", "#99275d", "#ffa4ce"],
+    ["Amber", "#804400", "#ffc577"],
+    ["Gray", "#424951", "#dee1e6"],
   ];
   const palette = [["Cabo", "#163342", "#f2e5be"], ...coast, ...classic];
   const saved = localStorage.accent;
@@ -71,7 +82,7 @@
     );
     localStorage.accent = accent;
   });
-  let theme = $state(localStorage.theme || "Sistema"),
+  let theme = $state(localStorage.theme || "System"),
     sites = $state<string[]>(JSON.parse(localStorage.sites || "[]"));
   type Plan = {
     days: number[];
@@ -94,13 +105,13 @@
     alerts = $state(localStorage.alerts !== "off");
   let initialized = false;
   const weekdays = [
-    "Lunes",
-    "Martes",
-    "Miércoles",
-    "Jueves",
-    "Viernes",
-    "Sábado",
-    "Domingo",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
   ];
   async function schedule(save = false) {
     if (saving) return;
@@ -109,7 +120,9 @@
       plan.enabled &&
       plan.strict &&
       !confirm(
-        "Si estás dentro del horario, el bloqueo puede comenzar ahora. Una sesión estricta no se puede cancelar. ¿Continuar?",
+        tr(
+          "Blocking may start now if the scheduled time has already begun. A strict session cannot be canceled. Continue?",
+        ),
       )
     )
       return;
@@ -145,11 +158,11 @@
       }
       feedback = save
         ? linux
-          ? "Horario guardado."
-          : "Vista previa guardada sin activar bloqueos."
+          ? "Schedule saved."
+          : "Preview saved. Blocking remains off."
         : "";
     } catch {
-      feedback = "No se pudo acceder al horario. Comprueba el servicio.";
+      feedback = "Could not access the schedule. Check the service.";
     } finally {
       saving = false;
     }
@@ -197,9 +210,13 @@
       action === "start" &&
       strict &&
       !confirm(
-        "Durante " +
-          minutes +
-          " minutos no podrás cancelar el temporizador ni editar la lista. ¿Iniciar?",
+        language === "en"
+          ? "You won’t be able to cancel the timer or edit sites for " +
+              minutes +
+              " minutes. Start?"
+          : "Durante " +
+              minutes +
+              " minutos no podrás cancelar el temporizador ni editar la lista. ¿Iniciar?",
       )
     )
       return;
@@ -227,7 +244,10 @@
         localStorage.timer = JSON.stringify(active);
       }
       if (linux && alerts && initialized && previous?.end !== active?.end)
-        void invoke("notify", { started: !!active });
+        void invoke("notify", {
+          started: !!active,
+          spanish: language === "es",
+        });
       initialized = true;
       if (previous?.scheduled && !active?.scheduled)
         sites = JSON.parse(localStorage.sites || "[]");
@@ -241,7 +261,7 @@
       error =
         typeof reason === "string"
           ? reason
-          : "No se pudo guardar o recuperar la sesión.";
+          : "Could not save or restore the session.";
     } finally {
       busy = false;
     }
@@ -260,7 +280,9 @@
         domains: group.domains.filter(
           (d) =>
             d.includes(domain.trim().toLowerCase()) ||
-            group.category.toLowerCase().includes(domain.trim().toLowerCase()),
+            tr(group.category)
+              .toLowerCase()
+              .includes(domain.trim().toLowerCase()),
         ),
       }))
       .filter((group) => group.domains.length),
@@ -282,7 +304,7 @@
       }
       permanentError = "";
     } catch {
-      permanentError = "No se pudo verificar el bloqueo indefinido.";
+      permanentError = "Could not verify the Always list.";
     } finally {
       pending = false;
     }
@@ -303,7 +325,7 @@
   async function changeSites(list: string[]) {
     if (locked || busy || pending) return;
     if (list.length > 256) {
-      warning = "Máximo 256 sitios.";
+      warning = "You can add up to 256 sites.";
       return;
     }
     warning = "";
@@ -333,17 +355,17 @@
       )
         throw Error();
       if (selected.includes(host)) {
-        warning = "Ya está en tu lista.";
+        warning = "Already on your list.";
         return;
       }
       void pick(host);
     } catch {
-      warning = "Escribe un dominio válido, como ejemplo.com.";
+      warning = "Enter a valid domain, such as example.com.";
     }
   }
 </script>
 
-<nav aria-label="Navegación principal">
+<nav aria-label={tr("Main navigation")}>
   {#each tabs as [label, Icon], i}<button
       aria-current={tab === i ? "page" : undefined}
       onclick={() => {
@@ -351,17 +373,18 @@
         window.scrollTo(0, 0);
       }}
     >
-      <Icon size={21} />{label}
+      <Icon size={21} />{tr(label)}
     </button>{/each}
 </nav>
 <main>
   {#if error}<button onclick={() => session("read")}>
-      {error} Reintentar
+      {tr(error)}
+      {tr("Retry")}
     </button>{/if}
   {#if tab === 0}
     <section
       class={["focus", { running: !!active }]}
-      aria-label="Concentración"
+      aria-label={tr("Focus")}
     >
       <div class="dial">
         <svg viewBox="0 0 240 240" aria-hidden="true">
@@ -398,22 +421,22 @@
         </svg>
         <small>
           {active?.scheduled
-            ? "PROGRAMADA"
+            ? tr("SCHEDULED")
             : active
-              ? "EN CURSO"
-              : "TIEMPO DE ENFOQUE"}
+              ? tr("IN PROGRESS")
+              : tr("FOCUS TIME")}
         </small>
         <strong class={["digits", { long: left >= 6000 }]}>
           {String(Math.floor(left / 60)).padStart(2, "0")}:{String(
             left % 60,
           ).padStart(2, "0")}
         </strong>
-        <span>{(active?.strict ?? strict) ? "Estricto" : "Flexible"}</span>
+        <span>{(active?.strict ?? strict) ? tr("Strict") : "Flexible"}</span>
       </div>
       <div class="controls">
         {#if !active}
-          <h1>Concentración</h1>
-          <h2>Duración</h2>
+          <h1>{tr("Focus")}</h1>
+          <h2>{tr("Duration")}</h2>
           <div class="pair durations">
             {#each [15, 25, 50] as m}<button
                 aria-pressed={minutes === m}
@@ -422,7 +445,7 @@
                 {m} min
               </button>{/each}
           </div>
-          <h2>Modo de bloqueo</h2>
+          <h2>{tr("Blocking mode")}</h2>
           <div class="pair">
             <button aria-pressed={!strict} onclick={() => (strict = false)}>
               <Unlock size={17} /> Flexible
@@ -430,49 +453,51 @@
               aria-pressed={strict}
               onclick={() => (strict = true)}
             >
-              <Lock size={17} /> Estricto
+              <Lock size={17} />
+              {tr("Strict")}
             </button>
           </div>
         {/if}
         {#if locked}<span class="strict-status">
-            <Lock size={16} />Sesión estricta
+            <Lock size={16} />{tr("Strict session")}
           </span>{:else}<button
             class={["primary", { finish: Boolean(active) }]}
             disabled={locked || busy || !!error}
             onclick={() => session(active ? "stop" : "start")}
           >
-            {#if !active}<Play size={18} fill="currentColor" />Iniciar sesión{:else}Finalizar
-              sesión{/if}
+            {#if !active}<Play size={18} fill="currentColor" />{tr(
+                "Start session",
+              )}{:else}{tr("End session")}{/if}
           </button>{/if}
         <p>
           {!linux
-            ? "Vista previa · Solo temporizador"
+            ? tr("Preview · Timer only")
             : error
-              ? "Estado sin verificar"
+              ? tr("Status unavailable")
               : !sites.length
-                ? "Sin sitios · Solo temporizador"
+                ? tr("No sites selected · Timer only")
                 : active
-                  ? "Bloqueo activo · " + sites.length + " sitios"
-                  : "Sitios seleccionados · " + sites.length}
+                  ? tr("Blocked sites") + " · " + sites.length
+                  : tr("Selected sites") + " · " + sites.length}
         </p>
         {#if linux && permanentError}<p>
-            {permanentError}
+            {tr(permanentError)}
           </p>{:else if linux && permanent.length}<p>
-            Bloqueo indefinido · {permanent.length}
+            {tr("Always blocked")} · {permanent.length}
           </p>{/if}
       </div>
     </section>
   {:else if tab === 1}
     <div class="blocks">
-      <h1>Bloqueos</h1>
-      <div class="pair" role="group" aria-label="Cuándo bloquear">
-        {#each ["Por sesión", "Siempre"] as label, i}
+      <h1>{tr("Blocks")}</h1>
+      <div class="pair" role="group" aria-label={tr("When to block")}>
+        {#each ["In session", "Always"] as label, i}
           <button
-            aria-label={label}
+            aria-label={tr(label)}
             aria-pressed={indefinite === Boolean(i)}
             onclick={() => (indefinite = Boolean(i))}
           >
-            {label}<span class="count">
+            {tr(label)}<span class="count">
               {i ? permanent.length : sites.length}
             </span>
           </button>
@@ -480,12 +505,13 @@
       </div>
       <p>
         {indefinite
-          ? "Se bloquean hasta que los quites, incluso al reiniciar."
-          : "Solo se bloquean mientras dura la sesión."}
+          ? tr("Sites stay blocked until you remove them, even after a restart.")
+          : tr("Sites are blocked only during a session.")}
       </p>
       {#if indefinite && permanentError}
         <button onclick={() => syncPermanent()}>
-          {permanentError} Reintentar
+          {tr(permanentError)}
+          {tr("Retry")}
         </button>
       {:else}
         {#if !locked}
@@ -499,10 +525,10 @@
               picker?.querySelector("input")?.focus();
             }}
           >
-            <Plus size={19} />Añadir sitio
+            <Plus size={19} />{tr("Add site")}
           </button>
         {:else}
-          <p>Podrás editar la lista al terminar la sesión estricta.</p>
+          <p>{tr("You can edit this list when the strict session ends.")}</p>
         {/if}
         {#each selected as site}
           <div class="row">
@@ -511,37 +537,41 @@
               {#if (indefinite ? sites : permanent).includes(site)}<span
                   class="overlap"
                 >
-                  {indefinite ? "También en sesiones" : "También en Siempre"}
+                  {indefinite
+                    ? tr("Also blocked during sessions")
+                    : tr("Also on the Always list")}
                 </span>{/if}
             </span>
             {#if !locked}<button
                 class="remove"
-                aria-label={"Quitar " + site}
+                aria-label={tr("Remove") + " " + site}
                 disabled={pending || busy || !!error}
                 onclick={() => toggleDomain(site)}
               >
-                Quitar
+                {tr("Remove")}
               </button>{/if}
           </div>
         {:else}
-          <p class="empty">Aún no hay sitios en esta lista.</p>
+          <p class="empty">{tr("No sites on this list yet.")}</p>
         {/each}
       {/if}
-      {#if !linux}<p class="demo">Vista previa sin bloqueo de red</p>{/if}
+      {#if !linux}<p class="demo">
+          {tr("Preview only · No network blocking")}
+        </p>{/if}
       <dialog bind:this={picker} aria-labelledby="picker-title">
         <div class="picker-head">
           <div class="flex items-center justify-between">
             <h2 id="picker-title">
-              {indefinite ? "Bloquear siempre" : "Añadir a la sesión"}
+              {indefinite ? tr("Always block") : tr("Add to session")}
             </h2>
-            <button aria-label="Cerrar" onclick={() => picker?.close()}>
+            <button aria-label={tr("Close")} onclick={() => picker?.close()}>
               <X size={20} />
             </button>
           </div>
           <form onsubmit={add}>
             <input
-              aria-label="Buscar o escribir dominio"
-              placeholder="Buscar o escribir un dominio"
+              aria-label={tr("Search or enter domain")}
+              placeholder={tr("Search or enter a domain")}
               type="search"
               bind:value={domain}
               oninput={() => (warning = "")}
@@ -552,7 +582,7 @@
                       .toLowerCase()) )}
               <button
                 class="choice"
-                aria-label="Añadir dominio"
+                aria-label={tr("Add domain")}
                 disabled={pending || busy || locked || !!error}
               >
                 <span class="break-all">{domain}</span><Plus size={19} />
@@ -560,12 +590,17 @@
             {/if}
           </form>
           {#if warning || permanentError || error || locked}<p role="alert">
-              {warning || permanentError || error || "Sesión estricta en curso"}
+              {tr(
+                warning ||
+                  permanentError ||
+                  error ||
+                  "Strict session in progress",
+              )}
             </p>{/if}
         </div>
         <div class="results">
           {#each matches as group}
-            <h3>{group.category}</h3>
+            <h3>{tr(group.category)}</h3>
             {#each group.domains as host}
               <button
                 class="choice"
@@ -583,18 +618,18 @@
             {/each}
           {:else}
             {#if !domain.includes(".")}<p>
-                Escribe el dominio completo, por ejemplo, ejemplo.com.
+                {tr("Enter a full domain, such as example.com.")}
               </p>{/if}
           {/each}
         </div>
       </dialog>
     </div>
   {:else if tab === 2}
-    <h1>Horarios</h1>
+    <h1>{tr("Schedule")}</h1>
     <p>
       {linux
-        ? "Repite una sesión cada semana según la hora local del equipo."
-        : "Vista previa. La programación automática requiere el servicio de Linux."}
+        ? tr("Repeat a session weekly using your device’s local time.")
+        : tr("Preview only. Automatic scheduling requires the Linux service.")}
     </p>
     <form
       onsubmit={(e) => {
@@ -605,14 +640,17 @@
     >
       <fieldset disabled={saving} class="grid gap-5">
         <label class="option">
-          Activar horario<input type="checkbox" bind:checked={plan.enabled} />
+          {tr("Enable schedule")}<input
+            type="checkbox"
+            bind:checked={plan.enabled}
+          />
         </label>
         {#if plan.enabled}<div class="grid grid-cols-7 gap-1">
             {#each weekdays as day, i}
               <button
                 type="button"
                 class="day"
-                aria-label={day}
+                aria-label={tr(day)}
                 aria-pressed={plan.days.includes(i)}
                 onclick={() => {
                   feedback = "";
@@ -621,13 +659,13 @@
                     : [...plan.days, i];
                 }}
               >
-                {["L", "M", "X", "J", "V", "S", "D"][i]}
+                {(language === "es" ? "LMXJVSD" : "MTWTFSS")[i]}
               </button>
             {/each}
           </div>
           <div class="grid grid-cols-2 gap-3">
             <label>
-              Desde<input
+              {tr("From")}<input
                 class="block w-full mt-2"
                 type="time"
                 required
@@ -635,7 +673,7 @@
               />
             </label>
             <label>
-              Hasta<input
+              {tr("Until")}<input
                 class="block w-full mt-2"
                 type="time"
                 required
@@ -643,37 +681,63 @@
               />
             </label>
           </div>
-          {#if !plan.days.length}Selecciona un día.{:else if plan.start === plan.finish}Elige
-            horas diferentes.{:else if plan.finish < plan.start}Termina al día
-            siguiente.{/if}
+          {#if !plan.days.length}{tr(
+              "Choose a day.",
+            )}{:else if plan.start === plan.finish}{tr(
+              "Choose different start and end times.",
+            )}{:else if plan.finish < plan.start}{tr(
+              "Ends the next day.",
+            )}{/if}
           <label class="option">
-            Modo estricto<input type="checkbox" bind:checked={plan.strict} />
+            {tr("Strict mode")}<input
+              type="checkbox"
+              bind:checked={plan.strict}
+            />
           </label>
           <small>
-            Al guardar se copian los sitios actuales ({sites.length}). Los
-            cambios no interrumpen una sesión en curso.
+            {language === "es"
+              ? "Al guardar se copian los sitios actuales (" +
+                sites.length +
+                "). Los cambios no interrumpen una sesión en curso."
+              : "Saving copies the current site list (" +
+                sites.length +
+                "). Changes do not interrupt an active session."}
           </small>{/if}
         <button
           class="primary"
           disabled={busy ||
             (plan.enabled && (!plan.days.length || plan.start === plan.finish))}
         >
-          Guardar horario
+          {tr("Save schedule")}
         </button>
       </fieldset>
     </form>
-    <p role="status">{feedback}</p>
+    <p role="status">{tr(feedback)}</p>
     {#if plan.enabled && plan.sites.length}<details>
         <summary>
-          Sitios guardados ({plan.sites.length})
+          {tr("Saved sites")} ({plan.sites.length})
         </summary>{#each plan.sites as name}<div class="break-all">
             {name}
           </div>{/each}
       </details>{/if}
   {:else}
-    <h1>Ajustes</h1>
+    <h1>{tr("Settings")}</h1>
+    <h2>{tr("Language")}</h2>
+    <div class="pair" role="group" aria-label={tr("Language")}>
+      {#each [["en", "English"], ["es", "Español"]] as [code, labelText]}
+        <button
+          lang={code}
+          aria-pressed={language === code}
+          onclick={() => {
+            language = code;
+          }}
+        >
+          {labelText}
+        </button>
+      {/each}
+    </div>
     {#if linux}<label class="option mt-5">
-        Avisos de inicio y fin<input
+        {tr("Session start and end notifications")}<input
           type="checkbox"
           bind:checked={alerts}
           onchange={(e) =>
@@ -681,22 +745,23 @@
         />
       </label>
       <p>
-        Al cerrar la ventana, Focus Guard sigue en la bandeja. Si sales desde la
-        bandeja, los bloqueos continúan sin avisos.
+        {tr(
+          "Closing the window keeps Cabo in the system tray. Quitting from the tray keeps blocking active without notifications.",
+        )}
       </p>{/if}
-    <h2>Apariencia</h2>
+    <h2>{tr("Appearance")}</h2>
     <div class="grid grid-cols-2 gap-3">
-      {#each ["Sistema", "Claro", "Oscuro", "True Black"] as t}<button
+      {#each ["System", "Light", "Dark", "True Black"] as t}<button
           aria-pressed={theme === t}
           onclick={() => (theme = t)}
         >
-          {t}
+          {tr(t)}
         </button>{/each}
     </div>
     {#if theme === "True Black"}<p>
-        Negro puro para pantallas OLED y AMOLED.
+        {tr("Pure black for OLED and AMOLED displays.")}
       </p>{/if}
-    <h2>Color de acento</h2>
+    <h2>{tr("Accent color")}</h2>
     <button
       class="cabo-preset"
       aria-label="Cabo"
@@ -716,8 +781,8 @@
       <div class={["swatches", { coast: group === coast }]}>
         {#each group as [name, light, dark]}
           <button
-            aria-label={name}
-            title={name}
+            aria-label={tr(name)}
+            title={tr(name)}
             aria-pressed={accent === name}
             style:--swatch={"light-dark(" + light + "," + dark + ")"}
             onclick={() => (accent = name)}
@@ -725,11 +790,11 @@
             <span>
               {#if accent === name}<Check size={19} strokeWidth={3} />{/if}
             </span>
-            {#if group === coast}<small>{name}</small>{/if}
+            {#if group === coast}<small>{tr(name)}</small>{/if}
           </button>
         {/each}
       </div>
     {/each}
-    <p aria-live="polite">{accent}</p>
+    <p aria-live="polite">{tr(accent)}</p>
   {/if}
 </main>

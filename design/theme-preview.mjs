@@ -19,27 +19,27 @@ p.setDefaultTimeout(2000);
 await p.goto(pathToFileURL(process.cwd() + "/design/colores.html").href);
 const click = (name) => p.getByRole("button", { name, exact: true }).click();
 for (const [w, h, color, bg, tab, file] of [
-  [2560, 1440, "Cabo", "Oscuro", "Ajustes", "ajustes-1440p"],
-  [2560, 1440, "Cabo", "Oscuro", "Inicio", "cabo-1440p"],
-  [960, 760, "Cabo", "Claro", "Inicio", "cabo-claro"],
-  [390, 844, "Cabo", "Oscuro", "Ajustes", "cabo-paleta"],
-  [390, 844, "Cabo", "True Black", "Inicio", "cabo-oled"],
-  [2560, 1440, "Violeta", "True Black", "Inicio", "1440p"],
-  [1920, 1080, "Menta", "Oscuro", "Inicio", "1080p"],
-  [1280, 720, "Violeta", "Oscuro", "Inicio", "720p"],
-  [390, 844, "Violeta", "True Black", "Inicio", "violeta"],
-  [390, 844, "Violeta", "Oscuro", "Ajustes", "paleta"],
-  [960, 760, "Azul", "Claro", "Inicio", "azul"],
-  [844, 390, "Rosa", "Oscuro", "Inicio", "horizontal"],
-  [320, 640, "Ámbar", "Oscuro", "Inicio", "mini"],
-  [390, 844, "Menta", "True Black", "Inicio", "sesion"],
+  [2560, 1440, "Cabo", "Dark", "Settings", "ajustes-1440p"],
+  [2560, 1440, "Cabo", "Dark", "Home", "cabo-1440p"],
+  [960, 760, "Cabo", "Light", "Home", "cabo-claro"],
+  [390, 844, "Cabo", "Dark", "Settings", "cabo-paleta"],
+  [390, 844, "Cabo", "True Black", "Home", "cabo-oled"],
+  [2560, 1440, "Violet", "True Black", "Home", "1440p"],
+  [1920, 1080, "Mint", "Dark", "Home", "1080p"],
+  [1280, 720, "Violet", "Dark", "Home", "720p"],
+  [390, 844, "Violet", "True Black", "Home", "violeta"],
+  [390, 844, "Violet", "Dark", "Settings", "paleta"],
+  [960, 760, "Blue", "Light", "Home", "azul"],
+  [844, 390, "Pink", "Dark", "Home", "horizontal"],
+  [320, 640, "Amber", "Dark", "Home", "mini"],
+  [390, 844, "Mint", "True Black", "Home", "sesion"],
 ]) {
   await p.setViewportSize({ width: w, height: h });
-  await click("Ajustes");
+  await click("Settings");
   await click(color);
   await click(bg);
   await click(tab);
-  if (file === "sesion") await click("Iniciar sesión");
+  if (file === "sesion") await click("Start session");
   console.log(
     file,
     await p.evaluate(() => [

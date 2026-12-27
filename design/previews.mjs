@@ -25,7 +25,7 @@ for (const [width, height, theme, tab, name] of [
 }
 await p.setViewportSize({ width: 960, height: 610 });
 await p.evaluate(
-  `document.body.innerHTML='<section><header>Focus Guard · Identidad visual</header><div class="row" style="justify-content:start;gap:40px">'+['launcher','foreground','status'].map((n,i)=>'<div style="text-align:center"><img style="background:#101814;border-radius:24px" width="86" src="brand/'+n+'.svg"><p>'+['Aplicación','Capa Android','Estado'][i]+'</p></div>').join('')+'</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:28px;padding-top:28px">'+Object.entries(icons).map(([name,svg])=>'<div style="text-align:center;color:var(--mint)">'+svg+'<br><span>'+name+'</span></div>').join('')+'</div></section>'`,
+  `document.body.innerHTML='<section><header>Cabo · Visual identity</header><div class="row" style="justify-content:start;gap:40px">'+['launcher','foreground','status'].map((n,i)=>'<div style="text-align:center"><img style="background:#101814;border-radius:24px" width="86" src="brand/'+n+'.svg"><p>'+['App','Android layer','Status'][i]+'</p></div>').join('')+'</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:28px;padding-top:28px">'+Object.entries(icons).map(([name,svg])=>'<div style="text-align:center;color:var(--mint)">'+svg+'<br><span>'+name+'</span></div>').join('')+'</div></section>'`,
 );
 await p.screenshot({ path: "previews/iconos.png", fullPage: true });
 await p.setViewportSize({ width: 1220, height: 924 });

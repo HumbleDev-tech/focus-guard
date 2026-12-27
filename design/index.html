@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
-  /><title>Focus Guard · Diseño</title>
+  /><title>Cabo · Design</title>
   <link rel="stylesheet" href="theme.css" />
   <style>
     * {
@@ -280,10 +280,10 @@
       };
       const $ = (s) => document.querySelector(s),
         icon = (n) => icons[n],
-        tabs = ["Inicio", "Bloqueos", "Horarios", "Ajustes"],
+        tabs = ["Home", "Blocks", "Schedule", "Settings"],
         symbols = ["timer", "shield-ban", "calendar-days", "settings-2"],
         themes = ["dark", "black", "light"],
-        names = ["Oscuro", "True Black", "Claro"];
+        names = ["Dark", "True Black", "Light"];
       let tab = 0,
         theme = 0,
         min = 25,
@@ -300,14 +300,14 @@
       function render() {
         document.documentElement.dataset.theme = themes[theme];
         $("nav").innerHTML =
-          '<b><img src="brand/launcher.svg" width="34">Focus Guard</b>' +
+          '<b><img src="brand/launcher.svg" width="34">Cabo</b>' +
           tabs
             .map((t, i) => btn(icon(symbols[i]) + t, "tab=" + i, tab === i))
             .join("") +
-          '<div class="status">Vista previa · Sin bloqueo</div>';
+          '<div class="status">Preview · No blocking</div>';
         $("header").innerHTML =
-          (tab ? tabs[tab] : "Concentración") +
-          '<button aria-label="Cambiar tema" onclick="theme=(theme+1)%3;render()">' +
+          (tab ? tabs[tab] : "Focus") +
+          '<button aria-label="Change theme" onclick="theme=(theme+1)%3;render()">' +
           icon(["moon", "monitor", "sun"][theme]) +
           "</button>";
         const row = (n, t, s) =>
@@ -320,29 +320,29 @@
           "</span></div>";
         $("main").innerHTML =
           tab === 1
-            ? "<h1>Distracciones</h1>" +
+            ? "<h1>Distractions</h1>" +
               row("globe", "youtube.com", "Web") +
               row("globe", "reddit.com", "Web") +
               row("smartphone", "Instagram", "Android") +
-              "<p>Ejemplo de lista con sitios y aplicaciones.</p>"
+              "<p>Example list of websites and apps.</p>"
             : tab === 2
-              ? "<h1>Mi semana</h1>" +
-                row("calendar-days", "Lunes a viernes", "5 días") +
+              ? "<h1>My week</h1>" +
+                row("calendar-days", "Monday to Friday", "5 days") +
                 row("clock", "09:00 – 11:00", "2 h") +
                 row("lock-keyhole-open", "Flexible", "") +
-                "<p>Ejemplo de una sesión programada.</p>"
+                "<p>Example scheduled session.</p>"
               : tab === 3
-                ? '<h1>Apariencia</h1><div class="group">' +
+                ? '<h1>Appearance</h1><div class="group">' +
                   names
                     .map((n, i) => btn(n, "theme=" + i, i === theme))
                     .join("") +
                   "</div>" +
-                  row("bell", "Notificaciones", "Activadas") +
-                  "<p>Prototipo visual. Los cambios no afectan al sistema.</p>"
+                  row("bell", "Notifications", "Enabled") +
+                  "<p>Visual prototype. Changes do not affect the system.</p>"
                 : '<div class="stack"><div class="dial"><svg viewBox="0 0 240 240"><circle cx="120" cy="120" r="115" fill="none" stroke="var(--edge)" stroke-width="5"/><circle id="arc" cx="120" cy="120" r="115" fill="none" stroke="var(--mint)" stroke-width="5" transform="rotate(-90 120 120)" pathLength="100"/><circle cx="120" cy="120" r="103" fill="none" stroke="var(--weak)" stroke-width="4" pathLength="120" stroke-dasharray=".16 1.84"/></svg><small>' +
-                  (end ? "EN CURSO" : "DURACIÓN") +
+                  (end ? "IN PROGRESS" : "DURATION") +
                   "</small><strong></strong><span>" +
-                  (strict ? "Estricto" : "Flexible") +
+                  (strict ? "Strict" : "Flexible") +
                   "</span></div>" +
                   (end
                     ? ""
@@ -357,16 +357,16 @@
                         !strict,
                       ) +
                       btn(
-                        icon("lock-keyhole") + "Estricto",
+                        icon("lock-keyhole") + "Strict",
                         "strict=true",
                         strict,
                       ) +
                       "</div>") +
                   '<button class="primary" onclick="end=end?0:Date.now()+min*60000;render()">' +
                   (end
-                    ? icon("square") + "Finalizar demo"
-                    : icon("play") + "Iniciar sesión") +
-                  "</button><span>Vista previa · 3 distracciones</span></div>";
+                    ? icon("square") + "End demo"
+                    : icon("play") + "Start session") +
+                  "</button><span>Preview · 3 distractions</span></div>";
         tick();
       }
       function tick() {

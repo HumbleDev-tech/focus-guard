@@ -19,7 +19,7 @@ impl Plan {
             || self.days.len() > 7
             || self.days.iter().any(|&d| d > 6)
         {
-            return Err("Elige días y horas diferentes".into());
+            return Err("Choose days and different start and end times.".into());
         }
         render("", &self.sites)?;
         Ok(())
