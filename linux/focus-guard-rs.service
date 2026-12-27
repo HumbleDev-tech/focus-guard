@@ -1,0 +1,28 @@
+[Unit]
+Description=Focus Guard Linux
+After=local-fs.target focus-guard.service
+
+[Service]
+Type=simple
+ExecCondition=/bin/sh -c '! systemctl is-active --quiet focus-guard.service'
+ExecStart=/usr/local/libexec/focus-guard-service @UID@
+Restart=always
+RestartSec=2
+RuntimeDirectory=focus-guard-rs
+RuntimeDirectoryMode=0755
+StateDirectory=focus-guard-rs
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN
+ProtectSystem=strict
+ReadWritePaths=/etc
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -11,3 +11,4 @@ vite.config.ts.timestamp-*
 /.tools/
 /dist
 /test-results/
+/linux/target/

@@ -1,0 +1,316 @@
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{self, Read, Write},
+    os::unix::{
+        fs::{PermissionsExt, chown},
+        net::{UnixListener, UnixStream},
+    },
+    path::Path,
+    sync::mpsc,
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tempfile::NamedTempFile;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+struct Session {
+    end: u64,
+    minutes: u32,
+    strict: bool,
+    sites: Vec<String>,
+}
+#[derive(Deserialize)]
+struct Request {
+    action: String,
+    minutes: u32,
+    strict: bool,
+    sites: Vec<String>,
+}
+const BEGIN: &str = "# BEGIN Focus Guard Rust";
+const END: &str = "# END Focus Guard Rust";
+fn render(input: &str, sites: &[String]) -> Result<String> {
+    let mut text = input.to_owned();
+    match (input.matches(BEGIN).count(), input.matches(END).count()) {
+        (0, 0) => {}
+        (1, 1) => {
+            let start = input
+                .find(&format!("\n{BEGIN}\n"))
+                .ok_or("Inicio inválido")?;
+            let end = input.find(&format!("\n{END}\n")).ok_or("Fin inválido")?;
+            if end <= start {
+                return Err("Orden inválido".into());
+            }
+            text.replace_range(start..end + END.len() + 2, "");
+        }
+        _ => return Err("Marcadores ambiguos".into()),
+    }
+    if sites.len() > 256 {
+        return Err("Máximo 256 sitios".into());
+    }
+    let mut names = BTreeSet::new();
+    for site in sites {
+        if site.len() > 253
+            || !site.contains('.')
+            || site
+                .rsplit('.')
+                .next()
+                .unwrap()
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+            || site.split('.').any(|s| {
+                s.is_empty()
+                    || s.len() > 63
+                    || s.starts_with('-')
+                    || s.ends_with('-')
+                    || !s
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            })
+        {
+            return Err("Dominio inválido".into());
+        }
+        for prefix in ["", "www.", "m.", "mobile.", "music.", "app."] {
+            let name = format!("{prefix}{site}");
+            if name.len() <= 253 {
+                names.insert(name);
+            }
+        }
+    }
+    if !names.is_empty() {
+        text.push_str(&format!("\n{BEGIN}\n"));
+        for n in names {
+            text.push_str(&format!("0.0.0.0 {n}\n:: {n}\n"))
+        }
+        text.push_str(&format!("{END}\n"));
+    }
+    Ok(text)
+}
+fn save(path: &Path, data: &[u8], mode: u32) -> Result<()> {
+    let mut file = NamedTempFile::new_in(path.parent().unwrap())?;
+    file.write_all(data)?;
+    file.as_file()
+        .set_permissions(fs::Permissions::from_mode(mode))?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    fs::File::open(path.parent().unwrap())?.sync_all()?;
+    Ok(())
+}
+struct Engine<'a> {
+    hosts: &'a Path,
+    state: &'a Path,
+}
+impl Engine<'_> {
+    fn run(&self, now: u64, req: Option<Request>) -> Result<Option<Session>> {
+        let previous: Option<Session> = match fs::read(self.state) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        let mut next = previous.clone().filter(|s| s.end > now);
+        if let Some(r) = req {
+            let locked = next.as_ref().is_some_and(|s| s.strict);
+            match r.action.as_str() {
+                "read" => {}
+                "start" if next.is_none() && (1..=180).contains(&r.minutes) => {
+                    next = Some(Session {
+                        end: now + r.minutes as u64 * 60000,
+                        minutes: r.minutes,
+                        strict: r.strict,
+                        sites: r.sites,
+                    })
+                }
+                "stop" if !locked => next = None,
+                "edit" if !locked && next.is_some() => next.as_mut().unwrap().sites = r.sites,
+                _ => return Err("Operación no permitida en la sesión actual".into()),
+            }
+        }
+        let meta = fs::symlink_metadata(self.hosts)?;
+        if !meta.is_file() {
+            return Err("hosts debe ser un archivo regular".into());
+        }
+        let old = fs::read_to_string(self.hosts)?;
+        let updated = render(&old, next.as_ref().map_or(&[], |s| s.sites.as_slice()))?;
+        // Record intent before changing hosts so restart can reconcile either file.
+        if previous != next {
+            save(self.state, &serde_json::to_vec(&next)?, 0o600)?
+        }
+        if updated != old {
+            if fs::read_to_string(self.hosts)? != old {
+                return Err("hosts cambió durante la operación".into());
+            }
+            save(
+                self.hosts,
+                updated.as_bytes(),
+                meta.permissions().mode() & 0o777,
+            )?;
+        }
+        Ok(next)
+    }
+}
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+fn request(stream: &UnixStream) -> Result<Request> {
+    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+    let mut buf = Vec::new();
+    stream.take(100_001).read_to_end(&mut buf)?;
+    if buf.len() > 100_000 {
+        return Err("Solicitud demasiado grande".into());
+    }
+    Ok(serde_json::from_slice(&buf)?)
+}
+fn serve(engine: Engine, listener: UnixListener) -> Result<()> {
+    let (tx, rx) = mpsc::sync_channel(4);
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let r = request(&stream).map_err(|e| e.to_string());
+            if tx.send((stream, r)).is_err() {
+                break;
+            }
+        }
+    });
+    loop {
+        let delay = match engine.run(now(), None) {
+            Ok(Some(s)) => Duration::from_millis(s.end.saturating_sub(now()).min(5000)),
+            Ok(None) => Duration::from_secs(60),
+            Err(e) => {
+                eprintln!("{e}");
+                Duration::from_secs(2)
+            }
+        };
+        match rx.recv_timeout(delay) {
+            Ok((mut stream, r)) => {
+                let result =
+                    r.and_then(|req| engine.run(now(), Some(req)).map_err(|e| e.to_string()));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+                let _ = serde_json::to_writer(&mut stream, &result);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => return Err("Socket cerrado".into()),
+        }
+    }
+}
+fn main() -> Result<()> {
+    let uid: u32 = std::env::args().nth(1).ok_or("UID requerido")?.parse()?;
+    let socket = "/run/focus-guard-rs/control";
+    let _ = fs::remove_file(socket);
+    let listener = UnixListener::bind(socket)?;
+    fs::set_permissions(socket, fs::Permissions::from_mode(0o600))?;
+    chown(socket, Some(uid), None)?;
+    serve(
+        Engine {
+            hosts: Path::new("/etc/hosts"),
+            state: Path::new("/var/lib/focus-guard-rs/session.json"),
+        },
+        listener,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn req(action: &str, strict: bool) -> Option<Request> {
+        Some(Request {
+            action: action.into(),
+            minutes: 1,
+            strict,
+            sites: vec!["example.org".into()],
+        })
+    }
+    #[test]
+    fn strict_and_restart() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let hosts = dir.path().join("hosts");
+        let state = dir.path().join("session");
+        let original = "127.0.0.1 localhost\n# sin salto final";
+        fs::write(&hosts, original)?;
+        let e = Engine {
+            hosts: &hosts,
+            state: &state,
+        };
+        e.run(0, req("start", true))?;
+        let data = fs::read_to_string(&hosts)?;
+        assert!(data.contains(":: www.example.org\n"));
+        assert!(data.contains("0.0.0.0 m.example.org\n"));
+        for cmd in ["stop", "edit", "start"] {
+            assert!(e.run(1, req(cmd, false)).is_err())
+        }
+        fs::write(&hosts, original)?;
+        let restarted = Engine {
+            hosts: &hosts,
+            state: &state,
+        };
+        restarted.run(30000, None)?;
+        assert_eq!(fs::read_to_string(&hosts)?, data);
+        fs::write(&hosts, format!("{data}# extra\n"))?;
+        restarted.run(60000, None)?;
+        assert_eq!(fs::read_to_string(&hosts)?, format!("{original}# extra\n"));
+        Ok(())
+    }
+    #[test]
+    fn flexible() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let e = Engine {
+            hosts: &dir.path().join("hosts"),
+            state: &dir.path().join("state"),
+        };
+        fs::write(e.hosts, "")?;
+        e.run(1, req("start", false))?;
+        let mut edit = req("edit", false).unwrap();
+        edit.sites = vec!["other.org".into()];
+        e.run(2, Some(edit))?;
+        let data = fs::read_to_string(e.hosts)?;
+        assert!(!data.contains("example.org") && data.contains("other.org"));
+        e.run(3, req("stop", false))?;
+        assert_eq!(fs::read_to_string(e.hosts)?, "");
+        Ok(())
+    }
+    #[test]
+    fn invalid() {
+        for bad in ["a.b\n127.0.0.1 x", "127.0.0.1", "a..b", "-a.com"] {
+            assert!(render("", &[bad.into()]).is_err())
+        }
+        assert!(render(BEGIN, &[]).is_err());
+    }
+    #[test]
+    fn ipc_and_automatic_expiry() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let hosts = dir.path().join("hosts");
+        let state = dir.path().join("state");
+        let socket = dir.path().join("socket");
+        fs::write(&hosts, "original\n")?;
+        let e = Engine {
+            hosts: &hosts,
+            state: &state,
+        };
+        e.run(now() - 59000, req("start", true))?;
+        let listener = UnixListener::bind(&socket)?;
+        let path = hosts.clone();
+        thread::spawn(move || {
+            let _ = serve(
+                Engine {
+                    hosts: &path,
+                    state: &state,
+                },
+                listener,
+            );
+        });
+        let mut client = UnixStream::connect(socket)?;
+        client.write_all(br#"{"action":"read","minutes":1,"strict":false,"sites":[]}"#)?;
+        client.shutdown(std::net::Shutdown::Write)?;
+        let response: serde_json::Value = serde_json::from_reader(client)?;
+        assert_eq!(response["Ok"]["strict"], true);
+        for _ in 0..40 {
+            if fs::read_to_string(&hosts)? == "original\n" {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        panic!("session did not expire")
+    }
+}

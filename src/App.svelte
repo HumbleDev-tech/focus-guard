@@ -13,7 +13,16 @@
   } from "@lucide/svelte";
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import "./style.css";
-  type Session = { minutes: number; end: number; strict: boolean };
+  const linux =
+    isTauri() &&
+    /Linux/.test(navigator.userAgent) &&
+    !/Android/.test(navigator.userAgent);
+  type Session = {
+    sites?: string[];
+    minutes: number;
+    end: number;
+    strict: boolean;
+  };
   const tabs = [
     ["Inicio", Timer],
     ["Bloqueos", Shield],
@@ -46,7 +55,7 @@
     if (!active) return;
     const tick = () => {
       now = Date.now();
-      if (active && active.end <= now) active = null;
+      if (active && active.end <= now && !error) void session("read");
     };
     const id = setInterval(tick, 1000);
     document.addEventListener("visibilitychange", tick);
@@ -55,7 +64,7 @@
       document.removeEventListener("visibilitychange", tick);
     };
   });
-  async function session(action: string) {
+  async function session(action: string, list = sites) {
     if (busy) return;
     if (
       action === "start" &&
@@ -73,6 +82,7 @@
       if (isTauri())
         active = await invoke<Session | null>("session", {
           action,
+          sites: Array.from(list),
           minutes,
           strict,
         });
@@ -88,18 +98,31 @@
               : null;
         localStorage.timer = JSON.stringify(active);
       }
+      if (active?.sites) sites = active.sites;
       if (active) {
         minutes = active.minutes;
         strict = active.strict;
       }
       error = "";
-    } catch {
-      error = "No se pudo guardar o recuperar la sesión.";
+    } catch (reason) {
+      error =
+        typeof reason === "string"
+          ? reason
+          : "No se pudo guardar o recuperar la sesión.";
     } finally {
       busy = false;
     }
   }
   session("read");
+  function changeSites(list: string[]) {
+    if (locked || busy) return;
+    if (list.length > 256) {
+      warning = "Máximo 256 sitios.";
+      return;
+    }
+    if (linux && active) void session("edit", list);
+    else sites = list;
+  }
   function add(e: SubmitEvent) {
     e.preventDefault();
     if (locked) return;
@@ -114,6 +137,7 @@
         url.password ||
         host.length > 253 ||
         !host.includes(".") ||
+        /[.][0-9]+$/.test(host) ||
         host
           .split(".")
           .some((s) => !/^([a-z0-9]|[a-z0-9][a-z0-9-]{0,61}[a-z0-9])$/.test(s))
@@ -123,7 +147,7 @@
         warning = "Ya está en tu lista.";
         return;
       }
-      sites.push(host);
+      changeSites([...sites, host]);
       domain = "";
       warning = "";
     } catch {
@@ -198,20 +222,37 @@
         {#if !active}<Play size={18} fill="currentColor" />Iniciar sesión{:else if locked}Sesión
           estricta{:else}Finalizar sesión{/if}
       </button>
-      <p>Solo temporizador · Bloqueo aún en desarrollo</p>
+      <p>
+        {!linux
+          ? "Vista previa · Solo temporizador"
+          : error
+            ? "Estado sin verificar"
+            : !sites.length
+              ? "Sin sitios · Solo temporizador"
+              : active
+                ? "Bloqueo activo · " + sites.length + " sitios"
+                : "Sitios seleccionados · " + sites.length}
+      </p>
     </section>
   {:else if tab === 1}
     <h1>Bloqueos</h1>
-    <p>Prepara tu lista de sitios. El bloqueo de red aún no está activo.</p>
+    <p>
+      {linux
+        ? "Durante la sesión se bloquean estos dominios y variantes habituales en todo el equipo."
+        : "Prepara tu lista de sitios. El bloqueo de red aún no está activo."}
+    </p>
     <form class="flex gap-2" onsubmit={add}>
       <input
         class="flex-1 min-w-0"
         aria-label="Dominio"
         placeholder="ejemplo.com"
         bind:value={domain}
-        disabled={locked || busy || !!error}
+        disabled={locked || busy || (!!error && !!active)}
         required
-      /><button aria-label="Agregar" disabled={locked || busy || !!error}>
+      /><button
+        aria-label="Agregar"
+        disabled={locked || busy || (!!error && !!active)}
+      >
         <Plus />
       </button>
     </form>
@@ -219,8 +260,8 @@
     {#each sites as site, i}<div class="row">
         <Globe size={18} /><span class="flex-1 break-all">{site}</span><button
           aria-label={"Eliminar " + site}
-          disabled={locked || busy || !!error}
-          onclick={() => sites.splice(i, 1)}
+          disabled={locked || busy || (!!error && !!active)}
+          onclick={() => changeSites(sites.filter((_, j) => j !== i))}
         >
           <Trash2 size={17} />
         </button>
