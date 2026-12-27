@@ -1,6 +1,6 @@
 [package]
 name = "focus-guard"
-version = "2.2.0"
+version = "2.2.1"
 description = "Focus Guard"
 authors = ["HumbleDev-tech"]
 edition = "2024"

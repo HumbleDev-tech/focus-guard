@@ -117,7 +117,7 @@ async fn notify(started: bool) {
         let _ = std::process::Command::new("/usr/bin/notify-send")
             .args([
                 "-i",
-                "focus-guard",
+                "focus-guard-cabo",
                 "-a",
                 "Focus Guard",
                 "Focus Guard",

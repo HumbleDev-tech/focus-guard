@@ -7,6 +7,11 @@ pub fn show(app: &tauri::AppHandle) {
     }
 }
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(window) = app.get_webview_window("main") {
+        if let Some(icon) = app.default_window_icon() {
+            window.set_icon(icon.clone())?;
+        }
+    }
     let menu = MenuBuilder::new(app)
         .text("open", "Abrir Focus Guard")
         .separator()

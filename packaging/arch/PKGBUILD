@@ -1,6 +1,6 @@
 # Run via build.sh from a verified checkout. Stages the two release binaries.
 pkgname=focus-guard
-pkgver=2.2.0
+pkgver=2.2.1
 pkgrel=1
 pkgdesc='Local focus timer and scheduled website blocker for Linux'
 arch=(x86_64)
@@ -15,6 +15,7 @@ package() {
   install -Dm755 "$root/linux/target/release/focus-guard-service" "$pkgdir/usr/lib/focus-guard/service"
   install -Dm755 "$startdir/setup" "$pkgdir/usr/bin/focus-guard-setup"
   install -Dm644 "$root/static/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/focus-guard.svg"
+  ln -s focus-guard.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/focus-guard-cabo.svg"
   install -Dm644 "$startdir/focus-guard.desktop" "$pkgdir/usr/share/applications/focus-guard.desktop"
   install -Dm644 "$root/LICENSE" "$pkgdir/usr/share/licenses/focus-guard/LICENSE"
   local unit="$pkgdir/usr/lib/systemd/system/focus-guard-rs.service"

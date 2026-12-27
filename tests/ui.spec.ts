@@ -174,9 +174,11 @@ test("Cabo y sus cuatro tonos conservan contraste, tema y selección", async ({
     page.getByRole("button", { name, exact: true }).click();
   await expect(page.locator(".beacon")).toBeVisible();
   await click("Ajustes");
-  await expect(
-    page.getByRole("button", { name: "Cabo", exact: true }).locator("img"),
-  ).toHaveJSProperty("complete", true);
+  const lighthouse = page
+    .getByRole("button", { name: "Cabo", exact: true })
+    .locator("img");
+  await lighthouse.evaluate((img: HTMLImageElement) => img.decode());
+  await expect(lighthouse).toHaveJSProperty("naturalWidth", 512);
   for (const theme of ["Claro", "Oscuro", "True Black"]) {
     await click(theme);
     for (const name of ["Cabo", "Marino", "Marfil", "Teja", "Verde mar"]) {
