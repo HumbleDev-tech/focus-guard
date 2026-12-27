@@ -44,12 +44,6 @@ body {
   flex-direction: column;
   min-height: 100dvh;
 }
-header {
-  padding: calc(14px + env(safe-area-inset-top)) 22px 14px;
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.6px;
-}
 nav {
   position: fixed;
   z-index: 2;
@@ -112,13 +106,16 @@ nav button:not([aria-current]):hover {
 }
 main {
   flex: 1;
-  width: min(100%, 530px);
-  margin-inline: auto;
-  padding: 16px 18px var(--reserve);
+  width: min(100%, clamp(530px, 36vw, 800px));
+  margin: auto;
+  padding: calc(clamp(24px, 8dvh, 128px) + env(safe-area-inset-top)) 20px
+    var(--reserve);
 }
-main:has(section) {
+main:has(.focus) {
+  width: 100%;
   display: grid;
-  align-items: center;
+  align-content: center;
+  padding-top: calc(16px + env(safe-area-inset-top));
 }
 h1 {
   font-size: 25px;
@@ -276,56 +273,157 @@ fieldset small {
   font-size: 13px;
   color: var(--muted);
 }
-section {
-  gap: clamp(10px, 2dvh, 18px);
+.focus {
+  --size: min(76vw, 43dvh, 420px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 3dvh, 32px);
 }
 .dial {
-  width: min(68vw, 34dvh, 295px);
+  width: var(--size);
+  gap: calc(var(--size) * 0.025);
 }
-@media (max-width: 700px), (max-height: 750px) {
-  section h1 {
-    display: none;
+.dial svg {
+  stroke-width: 2.5;
+}
+.dial .ticks {
+  stroke-width: 4;
+  stroke-linecap: butt;
+  opacity: 0.55;
+}
+.dial .digits {
+  font-size: calc(var(--size) * 0.21);
+  line-height: 1.13;
+  font-weight: 450;
+  letter-spacing: -0.065em;
+}
+.dial .long {
+  font-size: calc(var(--size) * 0.16);
+}
+.dial small {
+  font-size: clamp(9px, calc(var(--size) * 0.032), 20px);
+  letter-spacing: 0.13em;
+}
+.dial span {
+  font-size: clamp(13px, calc(var(--size) * 0.041), 26px);
+}
+.controls {
+  display: grid;
+  gap: clamp(10px, 1.8dvh, 18px);
+  width: min(100%, 370px);
+}
+.controls .pair,
+.controls .primary {
+  width: 100%;
+}
+.controls h1,
+.controls h2 {
+  display: none;
+}
+.controls .primary {
+  border-radius: 100px;
+}
+.controls .strict-status {
+  justify-content: center;
+}
+.running {
+  --size: min(82vw, 54dvh, 750px);
+}
+@media (min-width: 900px), (max-height: 560px) and (min-width: 540px) {
+  .focus:not(.running) {
+    --size: min(43vw, 62dvh, 760px);
+    flex-direction: row;
+    gap: clamp(34px, 8vw, 180px);
+  }
+  .focus:not(.running) .controls {
+    width: min(36vw, 570px);
+  }
+  .focus:not(.running) p {
+    text-align: left;
   }
 }
-@media (max-height: 760px) {
-  section {
-    gap: 10px;
+@media (min-width: 900px) and (min-height: 620px) {
+  .controls h1,
+  .controls h2 {
+    display: block;
+    margin: 0;
   }
-  main:has(section) {
-    padding-top: 4px;
+  .controls h1 {
+    font-size: clamp(30px, 2.6vw, 60px);
+    letter-spacing: -0.045em;
+    line-height: 1.2;
   }
-  .dial {
-    width: min(65vw, calc(100dvh - 404px), 265px);
-    min-width: 165px;
+  .controls h2 {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: clamp(14px, 1vw, 22px);
+    margin-top: clamp(4px, 1dvh, 18px);
+  }
+  .controls .primary {
+    margin-top: clamp(6px, 1.6dvh, 28px);
+  }
+  .controls button {
+    font-size: clamp(14px, 1.05vw, 22px);
+    min-height: clamp(46px, 5.5dvh, 74px);
+  }
+  .controls .primary {
+    min-height: clamp(54px, 6.5dvh, 86px);
+  }
+  .controls p {
+    font-size: clamp(13px, 1vw, 19px);
+  }
+}
+@media (min-width: 1500px) and (min-height: 900px) {
+  #app {
+    --bottom: clamp(28px, 4dvh, 64px);
+    --reserve: calc(110px + var(--bottom));
+  }
+  nav {
+    padding: 9px;
+  }
+  nav button {
+    padding: 0 26px;
+    min-height: 60px;
+    font-size: 18px;
+  }
+  nav svg,
+  .controls svg {
+    width: 24px;
+    height: 24px;
+  }
+  main:not(:has(.focus)) {
+    font-size: 19px;
+  }
+  main:not(:has(.focus)) :is(button, p, input, small) {
+    font-size: 17px;
+  }
+  main:not(:has(.focus)) h1 {
+    font-size: 38px;
+  }
+  .blocks .pair {
+    width: 100%;
   }
 }
 @media (max-height: 560px) and (min-width: 540px) {
-  body:has(section) header,
-  section h1 {
-    display: none;
-  }
-  main:has(section) {
-    width: min(100%, 760px);
-  }
-  section {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr;
-    justify-items: center;
-  }
-  .dial {
-    grid-column: 1;
-    grid-row: 1/5;
-    width: min(38vw, 54dvh);
-  }
-  strong {
-    font-size: min(11dvh, 8vw);
-  }
-  section > *:not(.dial) {
-    grid-column: 2;
-  }
   #app {
     --bottom: calc(6px + env(safe-area-inset-bottom));
-    --reserve: calc(80px + var(--bottom));
+    --reserve: calc(76px + var(--bottom));
+  }
+  .focus:not(.running) {
+    --size: min(37vw, 55dvh);
+    gap: 4vw;
+  }
+  .focus:not(.running) .controls {
+    width: min(47vw, 370px);
+  }
+  .focus.running {
+    --size: min(35vw, 44dvh);
+    gap: 6px;
+  }
+  main:has(.focus) {
+    padding-top: 4px;
   }
 }
 .blocks .pair,

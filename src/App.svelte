@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     Timer,
-    Shield,
     CalendarClock,
     Settings2,
     Lock,
@@ -11,7 +10,6 @@
     Globe,
     Plus,
     Check,
-    ShieldCheck,
   } from "@lucide/svelte";
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import "./style.css";
@@ -29,7 +27,7 @@
   };
   const tabs = [
     ["Inicio", Timer],
-    ["Bloqueos", Shield],
+    ["Bloqueos", Globe],
     ["Horarios", CalendarClock],
     ["Ajustes", Settings2],
   ] as const;
@@ -332,9 +330,6 @@
   }
 </script>
 
-<header class="flex items-center gap-3">
-  <ShieldCheck size={31} color="var(--accent)" />Focus Guard
-</header>
 <nav aria-label="Navegación principal">
   {#each tabs as [label, Icon], i}<button
       aria-current={tab === i ? "page" : undefined}
@@ -351,10 +346,21 @@
       {error} Reintentar
     </button>{/if}
   {#if tab === 0}
-    <section class="flex flex-col items-center gap-5">
-      {#if !active}<h1>Concentración</h1>{/if}
+    <section
+      class={["focus", { running: !!active }]}
+      aria-label="Concentración"
+    >
       <div class="dial">
         <svg viewBox="0 0 240 240" aria-hidden="true">
+          <circle
+            class="ticks"
+            cx="120"
+            cy="120"
+            r="102"
+            pathLength="60"
+            stroke-dasharray="0.12 0.88"
+            stroke="var(--muted)"
+          />
           <circle cx="120" cy="120" r="112" stroke="var(--line)" /><circle
             cx="120"
             cy="120"
@@ -367,61 +373,70 @@
           />
         </svg>
         <small>
-          {active?.scheduled ? "PROGRAMADA" : active ? "EN CURSO" : "DURACIÓN"}
+          {active?.scheduled
+            ? "PROGRAMADA"
+            : active
+              ? "EN CURSO"
+              : "TIEMPO DE ENFOQUE"}
         </small>
-        <strong>
+        <strong class={["digits", { long: left >= 6000 }]}>
           {String(Math.floor(left / 60)).padStart(2, "0")}:{String(
             left % 60,
           ).padStart(2, "0")}
         </strong>
         <span>{(active?.strict ?? strict) ? "Estricto" : "Flexible"}</span>
       </div>
-      {#if !active}
-        <div class="pair durations">
-          {#each [15, 25, 50] as m}<button
-              aria-pressed={minutes === m}
-              onclick={() => (minutes = m)}
+      <div class="controls">
+        {#if !active}
+          <h1>Concentración</h1>
+          <h2>Duración</h2>
+          <div class="pair durations">
+            {#each [15, 25, 50] as m}<button
+                aria-pressed={minutes === m}
+                onclick={() => (minutes = m)}
+              >
+                {m} min
+              </button>{/each}
+          </div>
+          <h2>Modo de bloqueo</h2>
+          <div class="pair">
+            <button aria-pressed={!strict} onclick={() => (strict = false)}>
+              <Unlock size={17} /> Flexible
+            </button><button
+              aria-pressed={strict}
+              onclick={() => (strict = true)}
             >
-              {m} min
-            </button>{/each}
-        </div>
-        <div class="pair">
-          <button aria-pressed={!strict} onclick={() => (strict = false)}>
-            <Unlock size={17} /> Flexible
-          </button><button
-            aria-pressed={strict}
-            onclick={() => (strict = true)}
+              <Lock size={17} /> Estricto
+            </button>
+          </div>
+        {/if}
+        {#if locked}<span class="strict-status">
+            <Lock size={16} />Sesión estricta
+          </span>{:else}<button
+            class={["primary", { finish: Boolean(active) }]}
+            disabled={locked || busy || !!error}
+            onclick={() => session(active ? "stop" : "start")}
           >
-            <Lock size={17} /> Estricto
-          </button>
-        </div>
-      {/if}
-      {#if locked}<span class="strict-status">
-          <Lock size={16} />Sesión estricta
-        </span>{:else}<button
-          class={["primary", { finish: Boolean(active) }]}
-          disabled={locked || busy || !!error}
-          onclick={() => session(active ? "stop" : "start")}
-        >
-          {#if !active}<Play size={18} fill="currentColor" />Iniciar sesión{:else}Finalizar
-            sesión{/if}
-        </button>{/if}
-      <p>
-        {!linux
-          ? "Vista previa · Solo temporizador"
-          : error
-            ? "Estado sin verificar"
-            : !sites.length
-              ? "Sin sitios · Solo temporizador"
-              : active
-                ? "Bloqueo activo · " + sites.length + " sitios"
-                : "Sitios seleccionados · " + sites.length}
-      </p>
-      {#if linux && permanentError}<p>
-          {permanentError}
-        </p>{:else if linux && permanent.length}<p>
-          Bloqueo indefinido · {permanent.length}
-        </p>{/if}
+            {#if !active}<Play size={18} fill="currentColor" />Iniciar sesión{:else}Finalizar
+              sesión{/if}
+          </button>{/if}
+        <p>
+          {!linux
+            ? "Vista previa · Solo temporizador"
+            : error
+              ? "Estado sin verificar"
+              : !sites.length
+                ? "Sin sitios · Solo temporizador"
+                : active
+                  ? "Bloqueo activo · " + sites.length + " sitios"
+                  : "Sitios seleccionados · " + sites.length}
+        </p>
+        {#if linux && permanentError}<p>
+            {permanentError}
+          </p>{:else if linux && permanent.length}<p>
+            Bloqueo indefinido · {permanent.length}
+          </p>{/if}
+      </div>
     </section>
   {:else if tab === 1}
     <div class="blocks">

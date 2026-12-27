@@ -75,6 +75,8 @@ test("Acentos y controles contextuales", async ({ page }) => {
     [320, 640],
     [844, 390],
     [1280, 800],
+    [2560, 1440],
+    [1920, 1080],
   ]) {
     await page.setViewportSize({ width, height });
     await expect(page.getByText("Iniciar sesión")).toBeInViewport();
@@ -140,4 +142,26 @@ test("Menú flotante horizontal centrado y sin solapamiento", async ({
     const start = (await page.getByText("Iniciar sesión").boundingBox())!;
     expect(start.y + start.height).toBeLessThan(box.y);
   }
+});
+test("En 1440p el reloj crece y los controles ocupan la segunda columna", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+    [2560, 1440],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const dial = (await page.locator(".dial").boundingBox())!;
+    const controls = (await page.locator(".controls").boundingBox())!;
+    expect(dial.width).toBeGreaterThan(height * 0.5);
+    expect(dial.x + dial.width).toBeLessThan(controls.x);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBe(height);
+  }
+  await page.getByText("Iniciar sesión").click();
+  const active = (await page.locator(".dial").boundingBox())!;
+  expect(Math.abs(active.x + active.width / 2 - 1280)).toBeLessThan(1);
 });

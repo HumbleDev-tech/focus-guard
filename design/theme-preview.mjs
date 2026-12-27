@@ -19,6 +19,10 @@ p.setDefaultTimeout(2000);
 await p.goto(pathToFileURL(process.cwd() + "/design/colores.html").href);
 const click = (name) => p.getByRole("button", { name, exact: true }).click();
 for (const [w, h, color, bg, tab, file] of [
+  [2560, 1440, "Violeta", "Oscuro", "Ajustes", "ajustes-1440p"],
+  [2560, 1440, "Violeta", "True Black", "Inicio", "1440p"],
+  [1920, 1080, "Menta", "Oscuro", "Inicio", "1080p"],
+  [1280, 720, "Violeta", "Oscuro", "Inicio", "720p"],
   [390, 844, "Violeta", "True Black", "Inicio", "violeta"],
   [390, 844, "Violeta", "Oscuro", "Ajustes", "paleta"],
   [960, 760, "Azul", "Claro", "Inicio", "azul"],
