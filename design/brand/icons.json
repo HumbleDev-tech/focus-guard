@@ -1,8 +1,8 @@
 {
   "default": "../../static/icon.svg",
-  "bg_color": "#16151b",
+  "bg_color": "#163342",
   "android_bg": "background.svg",
   "android_fg": "foreground.svg",
-  "android_fg_scale": 96,
+  "android_fg_scale": 100,
   "android_monochrome": "status.svg"
 }

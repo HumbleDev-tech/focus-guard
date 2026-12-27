@@ -522,3 +522,73 @@ dialog::backdrop {
   color: var(--accent);
   flex-shrink: 0;
 }
+:root[data-accent="Cabo"] {
+  --on: light-dark(#fffaf0, #091f2d);
+  --text: light-dark(#091f2d, #fff8e7);
+  --muted: light-dark(#405a61, #abc5c6);
+  --line: light-dark(#d4d7c9, #395563);
+  --signal: light-dark(#b7442e, #ff9579);
+}
+:root[data-accent="Cabo"]:not([data-theme="True Black"]) {
+  --bg: light-dark(#faf6e9, #091f2d);
+  --surface: light-dark(#eee9d9, #163342);
+}
+:root[data-accent="Cabo"] .dial .ticks {
+  stroke: light-dark(#305f62, #749698);
+  opacity: 1;
+}
+.dial svg .beacon {
+  fill: var(--signal);
+  stroke: var(--bg);
+  stroke-width: 1.4;
+}
+:root[data-accent="Cabo"] .controls .primary:not(.finish) {
+  background: light-dark(#a23926, #f2e5be);
+  color: light-dark(white, #091f2d);
+}
+.cabo-preset {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 10px 14px;
+  font-size: 16px;
+}
+.cabo-preset[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sample {
+  margin-left: auto;
+  display: flex;
+  padding-left: 5px;
+}
+.sample i {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  margin-left: -5px;
+  box-shadow: 0 0 0 1px var(--bg);
+}
+.swatches {
+  max-width: none;
+  margin-top: 10px;
+}
+.swatches.coast {
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.swatches.coast button {
+  flex-direction: column;
+  gap: 6px;
+  padding-block: 9px;
+}
+.swatches small {
+  font: 500 12px system-ui;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.swatches [aria-pressed="true"] small {
+  color: var(--accent);
+}
+html {
+  scroll-padding-bottom: 130px;
+}

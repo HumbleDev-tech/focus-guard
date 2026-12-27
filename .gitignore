@@ -18,3 +18,6 @@ vite.config.ts.timestamp-*
 /packaging/arch/src/
 
 /design/colores.html
+
+# Local icon concepts, separate from the shipped assets
+/design/brand/options/

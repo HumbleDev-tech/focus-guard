@@ -1,4 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-12 -12 124 124">
-  <path d="M50 20a30 30 0 1 0 30 30" stroke="#f6f4ff" stroke-width="9" stroke-linecap="round" fill="none"/>
-  <circle cx="71.2" cy="28.8" r="6.3" fill="#c7a6ff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-37 -32 216 216">
+<title>Cabo</title>
+<path d="M-60 2 77 32V39L-60 91Z" fill="#f2e5be"/>
+<path d="M-60 81 67 41 0 68Z" fill="#cbb782"/>
+<path d="M-60 75H52L24 78H-60ZM14 82H69L41 85Z" fill="#749698"/>
+<path fill="#f2e5be" d="M73 45H92L102 98H63Z"/>
+<path fill="#c64d35" d="M71 54H94L97 70H68Z"/>
+<path d="M86 45H92L102 98H92Z" fill="#163342" opacity=".43"/>
+<path fill="#163342" d="M77 77H81V86H77Z"/>
+<path d="M66 42H99V46H66Z" fill="#f2e5be"/>
+<path d="M72 30H93V41H72Z" fill="#163342"/>
+<path d="M74 31H84V39H74ZM87 31H91V39H87Z" fill="#f2e5be"/>
+<path d="M68 29 82 19 97 29Z" fill="#d85a3c"/>
+<path d="M82 15V22" stroke="#d85a3c" stroke-width="2.5"/>
+<path d="M-60 120 0 103 29 95 44 97 61 90 86 93 113 78 128 77 182 77V182H-60Z" fill="#091f2d"/>
+<path d="M-6 94H-60L-60 91H0Q9 98 21 91T45 91Q34 89 23 97T0 99ZM-60 118L0 109Q11 110 24 105T49 104Q36 104 24 110T0 115L-60 125ZM49 114Q62 113 72 107L104 103 74 110Z" fill="#749698"/>
+<path d="M-60 87H28Q14 94-60 90M28 98Q47 90 63 97L42 97Z" fill="#f2e5be"/>
 </svg>

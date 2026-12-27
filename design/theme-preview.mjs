@@ -11,7 +11,7 @@ const html = read("dist/index.html", "utf8")
     /<link rel="stylesheet".*?href="(.*?)">/,
     (_, url) => "<style>" + read("dist" + url, "utf8") + "</style>",
   )
-  .replace("/icon.svg", "brand/launcher.svg");
+  .replaceAll("/icon.svg", "brand/launcher.svg");
 write("design/colores.html", html);
 const b = await chromium.launch(),
   p = await b.newPage();
@@ -19,7 +19,11 @@ p.setDefaultTimeout(2000);
 await p.goto(pathToFileURL(process.cwd() + "/design/colores.html").href);
 const click = (name) => p.getByRole("button", { name, exact: true }).click();
 for (const [w, h, color, bg, tab, file] of [
-  [2560, 1440, "Violeta", "Oscuro", "Ajustes", "ajustes-1440p"],
+  [2560, 1440, "Cabo", "Oscuro", "Ajustes", "ajustes-1440p"],
+  [2560, 1440, "Cabo", "Oscuro", "Inicio", "cabo-1440p"],
+  [960, 760, "Cabo", "Claro", "Inicio", "cabo-claro"],
+  [390, 844, "Cabo", "Oscuro", "Ajustes", "cabo-paleta"],
+  [390, 844, "Cabo", "True Black", "Inicio", "cabo-oled"],
   [2560, 1440, "Violeta", "True Black", "Inicio", "1440p"],
   [1920, 1080, "Menta", "Oscuro", "Inicio", "1080p"],
   [1280, 720, "Violeta", "Oscuro", "Inicio", "720p"],

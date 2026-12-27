@@ -165,3 +165,54 @@ test("En 1440p el reloj crece y los controles ocupan la segunda columna", async 
   const active = (await page.locator(".dial").boundingBox())!;
   expect(Math.abs(active.x + active.width / 2 - 1280)).toBeLessThan(1);
 });
+test("Cabo y sus cuatro tonos conservan contraste, tema y selección", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await expect(page.locator(".beacon")).toBeVisible();
+  await click("Ajustes");
+  await expect(
+    page.getByRole("button", { name: "Cabo", exact: true }).locator("img"),
+  ).toHaveJSProperty("complete", true);
+  for (const theme of ["Claro", "Oscuro", "True Black"]) {
+    await click(theme);
+    for (const name of ["Cabo", "Marino", "Marfil", "Teja", "Verde mar"]) {
+      await click(name);
+      if (theme === "True Black")
+        await expect(page.locator("body")).toHaveCSS(
+          "background-color",
+          "rgb(0, 0, 0)",
+        );
+      expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
+      await click("Inicio");
+      const ratio = await page
+        .getByRole("button", { name: "Iniciar sesión" })
+        .evaluate((el) => {
+          const style = getComputedStyle(el);
+          const lum = (color: string) => {
+            const [r, g, b] = color
+              .match(/\d+/g)!
+              .map((n) => Number(n) / 255)
+              .map((x) =>
+                x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4,
+              );
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const a = lum(style.color),
+            b = lum(style.backgroundColor);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+      await click("Ajustes");
+    }
+  }
+  await page.reload();
+  await click("Ajustes");
+  await expect(page.getByRole("button", { name: "Verde mar" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

@@ -40,7 +40,14 @@
     error = $state(""),
     domain = $state(""),
     warning = $state("");
-  const palette = [
+  // Light surfaces need ink tones, while dark surfaces need lighter tints.
+  const coast = [
+    ["Marino", "#163342", "#93c4df"],
+    ["Marfil", "#78591e", "#f2e5be"],
+    ["Teja", "#a23926", "#ff9579"],
+    ["Verde mar", "#305f62", "#96c5c1"],
+  ];
+  const classic = [
     ["Violeta", "#6939af", "#c7a6ff"],
     ["Menta", "#12633d", "#91edbc"],
     ["Azul", "#1657ab", "#91c5ff"],
@@ -48,11 +55,17 @@
     ["Ámbar", "#804400", "#ffc577"],
     ["Gris", "#424951", "#dee1e6"],
   ];
-  let accent = $state(localStorage.accent || "Violeta");
+  const palette = [["Cabo", "#163342", "#f2e5be"], ...coast, ...classic];
+  const saved = localStorage.accent;
+  let accent = $state(
+    palette.some(([name]) => name === saved) ? saved : "Cabo",
+  );
   $effect(() => {
     const [, light, dark] =
       palette.find(([name]) => name === accent) ?? palette[0];
-    document.documentElement.style.setProperty(
+    const root = document.documentElement;
+    root.dataset.accent = accent;
+    root.style.setProperty(
       "--accent",
       "light-dark(" + light + "," + dark + ")",
     );
@@ -371,6 +384,17 @@
               100} 100"
             transform="rotate(-90 120 120)"
           />
+          {#if accent === "Cabo"}
+            <circle
+              class="beacon"
+              cx="120"
+              cy="8"
+              r="4"
+              transform={"rotate(" +
+                (360 * left) / ((active?.minutes ?? minutes) * 60) +
+                " 120 120)"}
+            />
+          {/if}
         </svg>
         <small>
           {active?.scheduled
@@ -673,21 +697,39 @@
         Negro puro para pantallas OLED y AMOLED.
       </p>{/if}
     <h2>Color de acento</h2>
-    <div class="swatches">
-      {#each palette as [name, light, dark]}
-        <button
-          aria-label={name}
-          title={name}
-          aria-pressed={accent === name}
-          style:--swatch={"light-dark(" + light + "," + dark + ")"}
-          onclick={() => (accent = name)}
-        >
-          <span>
-            {#if accent === name}<Check size={19} strokeWidth={3} />{/if}
-          </span>
-        </button>
-      {/each}
-    </div>
+    <button
+      class="cabo-preset"
+      aria-label="Cabo"
+      aria-pressed={accent === "Cabo"}
+      onclick={() => (accent = "Cabo")}
+    >
+      <img src="/icon.svg" alt="" width="44" height="44" />
+      <span>Cabo</span>
+      <span class="sample" aria-hidden="true">
+        {#each ["#163342", "#f2e5be", "#c64d35", "#749698"] as color}<i
+            style:background={color}
+          ></i>{/each}
+      </span>
+      {#if accent === "Cabo"}<Check size={20} />{/if}
+    </button>
+    {#each [coast, classic] as group}
+      <div class={["swatches", { coast: group === coast }]}>
+        {#each group as [name, light, dark]}
+          <button
+            aria-label={name}
+            title={name}
+            aria-pressed={accent === name}
+            style:--swatch={"light-dark(" + light + "," + dark + ")"}
+            onclick={() => (accent = name)}
+          >
+            <span>
+              {#if accent === name}<Check size={19} strokeWidth={3} />{/if}
+            </span>
+            {#if group === coast}<small>{name}</small>{/if}
+          </button>
+        {/each}
+      </div>
+    {/each}
     <p aria-live="polite">{accent}</p>
   {/if}
 </main>

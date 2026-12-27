@@ -116,6 +116,8 @@ async fn notify(started: bool) {
     let _ = tauri::async_runtime::spawn_blocking(move || {
         let _ = std::process::Command::new("/usr/bin/notify-send")
             .args([
+                "-i",
+                "focus-guard",
                 "-a",
                 "Focus Guard",
                 "Focus Guard",

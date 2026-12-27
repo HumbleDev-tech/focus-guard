@@ -1,6 +1,14 @@
 # Focus Guard
 
+<img src="static/icon.svg" alt="Faro de Cabo" width="84">
+
 Sesiones manuales y programadas de concentración con Tauri 2, Svelte 5 y un servicio independiente en Rust para Linux con systemd. La interfaz se ejecuta sin privilegios. El servicio limita el control a la cuenta que lo instala y aplica las reglas a todo el equipo.
+
+## Apariencia
+
+En **Ajustes → Color de acento** puedes elegir **Cabo** o usar Marino, Marfil, Teja y Verde mar por separado. La paleta se adapta al modo claro u oscuro y conserva el negro puro en True Black. Si actualizas, tu elección anterior se mantiene.
+
+[Ver Cabo en pantalla ancha](design/previews/cabo-1440p.png) · [Modo claro](design/previews/cabo-claro.png) · [True Black](design/previews/cabo-oled.png)
 
 ## Instalación en Arch Linux y CachyOS x86_64
 
