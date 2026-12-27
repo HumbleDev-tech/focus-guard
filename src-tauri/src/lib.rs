@@ -78,6 +78,7 @@ async fn session(
     minutes: u32,
     strict: bool,
     sites: Vec<String>,
+    plan: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use std::{
@@ -96,7 +97,7 @@ async fn session(
             .set_write_timeout(Some(Duration::from_secs(2)))
             .map_err(io_error)?;
         let data =
-            serde_json::json!({ "action":action,"minutes":minutes,"strict":strict,"sites":sites });
+            serde_json::json!({ "action":action,"minutes":minutes,"strict":strict,"sites":sites,"plan":plan });
         stream
             .write_all(data.to_string().as_bytes())
             .map_err(io_error)?;
@@ -107,11 +108,39 @@ async fn session(
     .await
     .map_err(|e| e.to_string())?
 }
+#[cfg(target_os = "linux")]
+mod desktop;
+#[tauri::command]
+async fn notify(started: bool) {
+    #[cfg(target_os = "linux")]
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let _ = std::process::Command::new("/usr/bin/notify-send")
+            .args([
+                "-a",
+                "Focus Guard",
+                "Focus Guard",
+                if started {
+                    "Sesión de concentración iniciada"
+                } else {
+                    "Sesión de concentración finalizada"
+                },
+            ])
+            .status();
+    })
+    .await;
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            desktop::show(app)
+        }))
+        .setup(desktop::setup);
+    builder
         .manage(std::sync::Mutex::new(()))
-        .invoke_handler(tauri::generate_handler![session])
+        .invoke_handler(tauri::generate_handler![session, notify])
         .run(tauri::generate_context!())
         .expect("Focus Guard");
 }

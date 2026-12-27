@@ -1,3 +1,4 @@
+mod plan;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
@@ -16,6 +17,8 @@ use tempfile::NamedTempFile;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 struct Session {
+    #[serde(default)]
+    scheduled: bool,
     end: u64,
     minutes: u32,
     strict: bool,
@@ -23,6 +26,7 @@ struct Session {
 }
 #[derive(Deserialize)]
 struct Request {
+    plan: Option<plan::Plan>,
     action: String,
     minutes: u32,
     strict: bool,
@@ -109,12 +113,22 @@ impl Engine<'_> {
             Err(e) => return Err(e.into()),
         };
         let mut next = previous.clone().filter(|s| s.end > now);
+        let mut triggered = None;
+        if next.is_none()
+            && let Some(mut p) = self.plan()?
+            && let Some((date, s)) = p.due(now)
+        {
+            p.fired = Some(date);
+            triggered = Some(p);
+            next = Some(s);
+        }
         if let Some(r) = req {
             let locked = next.as_ref().is_some_and(|s| s.strict);
             match r.action.as_str() {
                 "read" => {}
                 "start" if next.is_none() && (1..=180).contains(&r.minutes) => {
                     next = Some(Session {
+                        scheduled: false,
                         end: now + r.minutes as u64 * 60000,
                         minutes: r.minutes,
                         strict: r.strict,
@@ -145,6 +159,9 @@ impl Engine<'_> {
                 updated.as_bytes(),
                 meta.permissions().mode() & 0o777,
             )?;
+        }
+        if let Some(p) = triggered {
+            self.store_plan(&p)?
         }
         Ok(next)
     }
@@ -177,7 +194,7 @@ fn serve(engine: Engine, listener: UnixListener) -> Result<()> {
     loop {
         let delay = match engine.run(now(), None) {
             Ok(Some(s)) => Duration::from_millis(s.end.saturating_sub(now()).min(5000)),
-            Ok(None) => Duration::from_secs(60),
+            Ok(None) => Duration::from_millis(60000 - now() % 60000),
             Err(e) => {
                 eprintln!("{e}");
                 Duration::from_secs(2)
@@ -186,7 +203,7 @@ fn serve(engine: Engine, listener: UnixListener) -> Result<()> {
         match rx.recv_timeout(delay) {
             Ok((mut stream, r)) => {
                 let result =
-                    r.and_then(|req| engine.run(now(), Some(req)).map_err(|e| e.to_string()));
+                    r.and_then(|req| engine.dispatch(now(), req).map_err(|e| e.to_string()));
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
                 let _ = serde_json::to_writer(&mut stream, &result);
             }
@@ -216,6 +233,7 @@ mod tests {
     use super::*;
     fn req(action: &str, strict: bool) -> Option<Request> {
         Some(Request {
+            plan: None,
             action: action.into(),
             minutes: 1,
             strict,

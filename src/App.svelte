@@ -18,6 +18,7 @@
     /Linux/.test(navigator.userAgent) &&
     !/Android/.test(navigator.userAgent);
   type Session = {
+    scheduled?: boolean;
     sites?: string[];
     minutes: number;
     end: number;
@@ -40,6 +41,87 @@
     warning = $state("");
   let theme = $state(localStorage.theme || "Sistema"),
     sites = $state<string[]>(JSON.parse(localStorage.sites || "[]"));
+  type Plan = {
+    days: number[];
+    start: string;
+    finish: string;
+    enabled: boolean;
+    strict: boolean;
+    sites: string[];
+  };
+  let plan = $state<Plan>({
+    days: [0, 1, 2, 3, 4],
+    start: "09:00",
+    finish: "10:00",
+    enabled: false,
+    strict: false,
+    sites: [],
+  });
+  let saving = $state(false),
+    feedback = $state(""),
+    alerts = $state(localStorage.alerts !== "off");
+  let initialized = false;
+  const weekdays = [
+    "Lunes",
+    "Martes",
+    "Miércoles",
+    "Jueves",
+    "Viernes",
+    "Sábado",
+    "Domingo",
+  ];
+  async function schedule(save = false) {
+    if (saving) return;
+    if (
+      save &&
+      plan.enabled &&
+      plan.strict &&
+      !confirm(
+        "Si estás dentro del horario, el bloqueo puede comenzar ahora. Una sesión estricta no se puede cancelar. ¿Continuar?",
+      )
+    )
+      return;
+    saving = true;
+    try {
+      const data = save ? { ...plan, sites: Array.from(sites) } : null;
+      if (linux) {
+        const result = await invoke<Plan | null>("session", {
+          action: "plan",
+          minutes: 0,
+          strict: false,
+          sites: [],
+          plan: data,
+        });
+        if (result) plan = result;
+        if (save) await session("read");
+      } else {
+        if (save) localStorage.plan = JSON.stringify(data);
+        if (localStorage.plan) plan = JSON.parse(localStorage.plan);
+      }
+      feedback = save
+        ? linux
+          ? "Horario guardado."
+          : "Vista previa guardada sin activar bloqueos."
+        : "";
+    } catch {
+      feedback = "No se pudo acceder al horario. Comprueba el servicio.";
+    } finally {
+      saving = false;
+    }
+  }
+  void schedule();
+  $effect(() => {
+    if (!linux) return;
+    const refresh = () => {
+      if (!error && !busy) void session("read");
+    };
+    const id = setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", refresh);
+    };
+  });
   let left = $derived(
     active ? Math.max(0, Math.ceil((active.end - now) / 1000)) : minutes * 60,
   );
@@ -49,7 +131,7 @@
     document.documentElement.dataset.theme = theme;
   });
   $effect(() => {
-    localStorage.sites = JSON.stringify(sites);
+    if (!active?.scheduled) localStorage.sites = JSON.stringify(sites);
   });
   $effect(() => {
     if (!active) return;
@@ -78,6 +160,7 @@
       return;
     busy = true;
     try {
+      const previous = active;
       now = Date.now();
       if (isTauri())
         active = await invoke<Session | null>("session", {
@@ -98,8 +181,13 @@
               : null;
         localStorage.timer = JSON.stringify(active);
       }
+      if (linux && alerts && initialized && previous?.end !== active?.end)
+        void invoke("notify", { started: !!active });
+      initialized = true;
+      if (previous?.scheduled && !active?.scheduled)
+        sites = JSON.parse(localStorage.sites || "[]");
       if (active?.sites) sites = active.sites;
-      if (active) {
+      if (active && !active.scheduled) {
         minutes = active.minutes;
         strict = active.strict;
       }
@@ -182,17 +270,20 @@
             r="112"
             stroke="var(--accent)"
             pathLength="100"
-            stroke-dasharray="{(left / (minutes * 60)) * 100} 100"
+            stroke-dasharray="{(left / ((active?.minutes ?? minutes) * 60)) *
+              100} 100"
             transform="rotate(-90 120 120)"
           />
         </svg>
-        <small>{active ? "EN CURSO" : "DURACIÓN"}</small>
+        <small>
+          {active?.scheduled ? "PROGRAMADA" : active ? "EN CURSO" : "DURACIÓN"}
+        </small>
         <strong>
           {String(Math.floor(left / 60)).padStart(2, "0")}:{String(
             left % 60,
           ).padStart(2, "0")}
         </strong>
-        <span>{strict ? "Estricto" : "Flexible"}</span>
+        <span>{(active?.strict ?? strict) ? "Estricto" : "Flexible"}</span>
       </div>
       {#if !active}
         <div class="flex gap-2">
@@ -274,11 +365,97 @@
   {:else if tab === 2}
     <h1>Horarios</h1>
     <p>
-      La programación automática está en desarrollo. Puedes iniciar una sesión
-      manual desde Inicio.
+      {linux
+        ? "Repite una sesión cada semana según la hora local del equipo."
+        : "Vista previa. La programación automática requiere el servicio de Linux."}
     </p>
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        void schedule(true);
+      }}
+      oninput={() => (feedback = "")}
+    >
+      <fieldset disabled={saving} class="grid gap-5">
+        <label class="option">
+          Activar horario<input type="checkbox" bind:checked={plan.enabled} />
+        </label>
+        <div class="grid grid-cols-7 gap-1">
+          {#each weekdays as day, i}
+            <button
+              type="button"
+              class="day"
+              aria-label={day}
+              aria-pressed={plan.days.includes(i)}
+              onclick={() => {
+                feedback = "";
+                plan.days = plan.days.includes(i)
+                  ? plan.days.filter((d) => d !== i)
+                  : [...plan.days, i];
+              }}
+            >
+              {["L", "M", "X", "J", "V", "S", "D"][i]}
+            </button>
+          {/each}
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <label>
+            Desde<input
+              class="block w-full mt-2"
+              type="time"
+              required
+              bind:value={plan.start}
+            />
+          </label>
+          <label>
+            Hasta<input
+              class="block w-full mt-2"
+              type="time"
+              required
+              bind:value={plan.finish}
+            />
+          </label>
+        </div>
+        {#if !plan.days.length}Selecciona un día.{:else if plan.start === plan.finish}Elige
+          horas diferentes.{:else if plan.finish < plan.start}Termina al día
+          siguiente.{/if}
+        <label class="option">
+          Modo estricto<input type="checkbox" bind:checked={plan.strict} />
+        </label>
+        <small>
+          Al guardar se copian los sitios actuales ({sites.length}). Los cambios
+          no interrumpen una sesión en curso.
+        </small>
+        <button
+          class="primary"
+          disabled={!plan.days.length || plan.start === plan.finish || busy}
+        >
+          Guardar horario
+        </button>
+      </fieldset>
+    </form>
+    <p role="status">{feedback}</p>
+    {#if plan.sites.length}<details>
+        <summary>
+          Sitios guardados ({plan.sites.length})
+        </summary>{#each plan.sites as name}<div class="break-all">
+            {name}
+          </div>{/each}
+      </details>{/if}
   {:else}
     <h1>Ajustes</h1>
+    {#if linux}<label class="option mt-5">
+        Avisos de inicio y fin<input
+          type="checkbox"
+          bind:checked={alerts}
+          onchange={(e) =>
+            (localStorage.alerts = e.currentTarget.checked ? "on" : "off")}
+        />
+      </label>
+      <p>
+        Al cerrar la ventana, Focus Guard sigue en la bandeja. Si sales desde la
+        bandeja, los bloqueos continúan sin avisos.
+      </p>{/if}
     <h2>Apariencia</h2>
     <div class="grid grid-cols-2 gap-3">
       {#each ["Sistema", "Claro", "Oscuro", "True Black"] as t}<button

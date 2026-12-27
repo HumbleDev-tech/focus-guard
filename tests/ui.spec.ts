@@ -27,3 +27,28 @@ for (const width of [360, 960])
     await click("Bloqueos");
     await expect(page.getByLabel("Eliminar example.com")).toBeDisabled();
   });
+for (const width of [360, 960])
+  test("Horario nocturno " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto("/");
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await click("Horarios");
+    await page.getByLabel("Activar horario").check();
+    await click("Domingo");
+    await page.getByLabel("Desde").fill("23:00");
+    await page.getByLabel("Hasta").fill("23:00");
+    await expect(page.getByText("Guardar horario")).toBeDisabled();
+    await page.getByLabel("Hasta").fill("06:00");
+    await expect(page.getByText("Termina al día siguiente.")).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+    await click("Guardar horario");
+    await page.reload();
+    await click("Horarios");
+    await expect(page.getByLabel("Activar horario")).toBeChecked();
+    await expect(page.getByLabel("Desde")).toHaveValue("23:00");
+    await expect(page.getByRole("button", { name: "Domingo" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });

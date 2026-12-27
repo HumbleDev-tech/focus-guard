@@ -202,3 +202,17 @@ small {
     padding: 10px;
   }
 }
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.option input {
+  accent-color: var(--accent);
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+}
+.day {
+  padding: 0;
+}
