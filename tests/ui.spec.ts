@@ -1,0 +1,29 @@
+import { test, expect } from "@playwright/test";
+for (const width of [360, 960])
+  test("Focus Guard " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto("/");
+    await expect(page.getByText("25:00")).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await click("Ajustes");
+    await click("True Black");
+    await click("Bloqueos");
+    await page.getByLabel("Dominio").fill("https://www.example.com/a");
+    await click("Agregar");
+    await click("Inicio");
+    await click("Iniciar sesión");
+    await click("Finalizar sesión");
+    await click("Estricto");
+    page.once("dialog", (dialog) => dialog.accept());
+    await click("Iniciar sesión");
+    await page.reload();
+    await expect(page.getByText("Sesión estricta")).toBeDisabled();
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      "rgb(0, 0, 0)",
+    );
+    await click("Bloqueos");
+    await expect(page.getByLabel("Eliminar example.com")).toBeDisabled();
+  });

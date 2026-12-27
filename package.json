@@ -1,0 +1,33 @@
+{
+  "name": "focus-guard",
+  "version": "0.1.0",
+  "description": "",
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "tauri": "tauri",
+    "test": "playwright test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@lucide/svelte": "^1.96.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/api": "^2",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.6.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
