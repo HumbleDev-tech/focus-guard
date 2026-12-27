@@ -2,7 +2,25 @@
 
 Sesiones manuales y programadas de concentración con Tauri 2, Svelte 5 y un servicio independiente en Rust para Linux con systemd. La interfaz se ejecuta sin privilegios. El servicio limita el control a la cuenta que lo instala y aplica las reglas a todo el equipo.
 
-## Instalación en Linux
+## Instalación en Arch Linux y CachyOS x86_64
+
+Descarga el [instalador de la última versión](https://github.com/HumbleDev-tech/focus-guard/releases/latest/download/install-arch.sh), revísalo y ejecuta desde la carpeta de descarga como usuario de escritorio.
+
+```bash
+bash install-arch.sh
+```
+
+Requiere permisos administrativos. Registra la clave de firma en el llavero de pacman, añade el repositorio focusguard al final de /etc/pacman.conf e instala la aplicación y el servicio. La huella de la clave es `74CD 22F9 B3C0 F443 2844 B544 9B84 747E 93C4 A56A`. La confianza de pacman en la clave es global. Verifica la huella por un canal independiente antes de instalar.
+
+Las actualizaciones se aplican con el gestor de actualizaciones habitual o mediante `sudo pacman -Syu`. Sal desde la bandeja y abre la interfaz de nuevo para cargar el nuevo ejecutable. No se programan actualizaciones desatendidas. Para desinstalar ejecuta `sudo pacman -R focus-guard`. Para retirar también el repositorio elimina su sección de /etc/pacman.conf y ejecuta `sudo pacman-key --delete 74CD22F9B3C0F4432844B5449B84747E93C4A56A`.
+
+En la versión Python termina los bloqueos antes de migrar. No se importan sus reglas. Si instalaste el lanzador de desarrollo, retíralo de ~/.local/share/applications antes de abrir la nueva versión.
+
+## Publicación de Arch
+
+Desde Arch x86_64 con base-devel, las herramientas de compilación, GnuPG y GitHub CLI, actualiza la versión en package.json, los archivos de Tauri y PKGBUILD. Usa `packaging/arch/build.sh` para construir y firmar con la clave local del mantenedor. Prueba el paquete, sube el commit a main y ejecuta `packaging/arch/publish.sh`. Cada nueva release marcada como latest debe incluir el paquete y las bases firmadas. Para Android usa versiones separadas sin marcar como latest. Conserva una copia privada cifrada de la clave fuera del repositorio.
+
+## Compilación manual en Linux
 
 Necesitas Node, Rust estable, las dependencias de compilación de Tauri 2 y un archivo /etc/hosts regular. Desde la raíz del proyecto ejecuta como usuario normal:
 

@@ -12,3 +12,7 @@ vite.config.ts.timestamp-*
 /dist
 /test-results/
 /linux/target/
+
+/packaging/arch/out/
+/packaging/arch/pkg/
+/packaging/arch/src/

@@ -1,0 +1,24 @@
+# Run via build.sh from a verified checkout. Stages the two release binaries.
+pkgname=focus-guard
+pkgver=2.0.0
+pkgrel=1
+pkgdesc='Local focus timer and scheduled website blocker for Linux'
+arch=(x86_64)
+url=https://github.com/HumbleDev-tech/focus-guard
+license=(MIT)
+depends=(glibc libgcc gtk3 webkit2gtk-4.1 libayatana-appindicator libnotify systemd bash polkit)
+options=(!debug !lto)
+install=focus-guard.install
+package() {
+  local root="$startdir/../.."
+  install -Dm755 "$root/src-tauri/target/release/focus-guard" "$pkgdir/usr/bin/focus-guard"
+  install -Dm755 "$root/linux/target/release/focus-guard-service" "$pkgdir/usr/lib/focus-guard/service"
+  install -Dm755 "$startdir/setup" "$pkgdir/usr/bin/focus-guard-setup"
+  install -Dm644 "$root/static/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/focus-guard.svg"
+  install -Dm644 "$startdir/focus-guard.desktop" "$pkgdir/usr/share/applications/focus-guard.desktop"
+  install -Dm644 "$root/LICENSE" "$pkgdir/usr/share/licenses/focus-guard/LICENSE"
+  local unit="$pkgdir/usr/lib/systemd/system/focus-guard-rs.service"
+  install -Dm644 "$root/linux/focus-guard-rs.service" "$unit"
+  sed -i '/^ExecStart=/i EnvironmentFile=/etc/focus-guard-rs.conf
+          s|/usr/local/libexec/focus-guard-service @UID@|/usr/lib/focus-guard/service ${FOCUS_UID}|' "$unit"
+}

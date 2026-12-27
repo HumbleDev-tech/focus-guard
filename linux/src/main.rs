@@ -213,6 +213,22 @@ fn serve(engine: Engine, listener: UnixListener) -> Result<()> {
     }
 }
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--cleanup") {
+        let hosts = Path::new("/etc/hosts");
+        if !fs::symlink_metadata(hosts)?.is_file() {
+            return Err("hosts debe ser un archivo regular".into());
+        }
+        let original = fs::read_to_string(hosts)?;
+        let cleaned = render(&original, &[])?;
+        if original != cleaned {
+            save(
+                hosts,
+                cleaned.as_bytes(),
+                fs::metadata(hosts)?.permissions().mode() & 0o777,
+            )?
+        }
+        return Ok(());
+    }
     let uid: u32 = std::env::args().nth(1).ok_or("UID requerido")?.parse()?;
     let socket = "/run/focus-guard-rs/control";
     let _ = fs::remove_file(socket);

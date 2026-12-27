@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+if ((EUID)); then exec pkexec /usr/bin/focus-guard-setup; fi
+uid=${PKEXEC_UID:-${SUDO_UID:-}}
+[[ "$uid" =~ ^[1-9][0-9]*$ ]] || { echo "Run focus-guard-setup as the desktop user"; exit 1; }
+[[ -f /etc/hosts && ! -L /etc/hosts ]] && ! mountpoint -q /etc/hosts || exit 1
+if grep -q FOCUS-GUARD-BLOCK-START /etc/hosts; then
+  echo "Finaliza el bloqueo anterior antes de migrar." >&2
+  exit 1
+fi
+unit=/etc/systemd/system/focus-guard-rs.service
+if [[ -f $unit ]]; then
+  grep -q '^ExecStart=/usr/local/libexec/focus-guard-service ' "$unit" || { echo "Unidad local personalizada. Revísala primero."; exit 1; }
+  systemctl disable focus-guard-rs.service
+  mv -n "$unit" "$unit.before-pacman"
+  [[ ! -e $unit ]]
+fi
+printf 'FOCUS_UID=%s\n' "$uid" >/etc/focus-guard-rs.conf
+systemctl daemon-reload
+systemctl enable focus-guard-rs.service
+systemctl restart focus-guard-rs.service
+sleep 1
+systemctl is-active focus-guard-rs.service
+test -S /run/focus-guard-rs/control
