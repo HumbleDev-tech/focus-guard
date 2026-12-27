@@ -114,3 +114,30 @@ for (const width of [360, 960])
     await expect(page.getByLabel("Quitar example.org")).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
   });
+test("Menú flotante horizontal centrado y sin solapamiento", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [620, 720],
+    [621, 650],
+    [844, 390],
+    [960, 760],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const nav = page.locator("nav");
+    const box = (await nav.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(1);
+    expect(box.y + box.height).toBeLessThan(height);
+    expect(box.x).toBeGreaterThan(0);
+    const buttons = await nav
+      .locator("button")
+      .evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().top));
+    expect(new Set(buttons).size).toBe(1);
+    const start = (await page.getByText("Iniciar sesión").boundingBox())!;
+    expect(start.y + start.height).toBeLessThan(box.y);
+  }
+});

@@ -335,10 +335,13 @@
 <header class="flex items-center gap-3">
   <ShieldCheck size={31} color="var(--accent)" />Focus Guard
 </header>
-<nav>
+<nav aria-label="Navegación principal">
   {#each tabs as [label, Icon], i}<button
       aria-current={tab === i ? "page" : undefined}
-      onclick={() => (tab = i)}
+      onclick={() => {
+        tab = i;
+        window.scrollTo(0, 0);
+      }}
     >
       <Icon size={21} />{label}
     </button>{/each}
