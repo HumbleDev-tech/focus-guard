@@ -19,13 +19,13 @@ for (const width of [360, 960])
     page.once("dialog", (dialog) => dialog.accept());
     await click("Iniciar sesión");
     await page.reload();
-    await expect(page.getByText("Sesión estricta")).toBeDisabled();
+    await expect(page.getByText("Sesión estricta")).toBeVisible();
     await expect(page.locator("body")).toHaveCSS(
       "background-color",
       "rgb(0, 0, 0)",
     );
     await click("Bloqueos");
-    await expect(page.getByLabel("Eliminar example.com")).toBeDisabled();
+    await expect(page.getByLabel("Eliminar example.com")).toHaveCount(0);
   });
 for (const width of [360, 960])
   test("Horario nocturno " + width, async ({ page }) => {
@@ -52,3 +52,29 @@ for (const width of [360, 960])
       "true",
     );
   });
+test("Acentos y controles contextuales", async ({ page }) => {
+  await page.goto("/");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Horarios");
+  await expect(page.getByLabel("Desde")).toBeHidden();
+  await click("Ajustes");
+  await click("Azul");
+  await click("True Black");
+  await page.reload();
+  await click("Ajustes");
+  await expect(page.getByRole("button", { name: "Azul" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await click("Inicio");
+  for (const [width, height] of [
+    [320, 640],
+    [844, 390],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByText("Iniciar sesión")).toBeInViewport();
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+  }
+});

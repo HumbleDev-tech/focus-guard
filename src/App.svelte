@@ -10,6 +10,8 @@
     Trash2,
     Globe,
     Plus,
+    Check,
+    ShieldCheck,
   } from "@lucide/svelte";
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import "./style.css";
@@ -39,6 +41,24 @@
     error = $state(""),
     domain = $state(""),
     warning = $state("");
+  const palette = [
+    ["Violeta", "#6939af", "#c7a6ff"],
+    ["Menta", "#12633d", "#91edbc"],
+    ["Azul", "#1657ab", "#91c5ff"],
+    ["Rosa", "#99275d", "#ffa4ce"],
+    ["Ámbar", "#804400", "#ffc577"],
+    ["Gris", "#424951", "#dee1e6"],
+  ];
+  let accent = $state(localStorage.accent || "Violeta");
+  $effect(() => {
+    const [, light, dark] =
+      palette.find(([name]) => name === accent) ?? palette[0];
+    document.documentElement.style.setProperty(
+      "--accent",
+      "light-dark(" + light + "," + dark + ")",
+    );
+    localStorage.accent = accent;
+  });
   let theme = $state(localStorage.theme || "Sistema"),
     sites = $state<string[]>(JSON.parse(localStorage.sites || "[]"));
   type Plan = {
@@ -83,7 +103,20 @@
       return;
     saving = true;
     try {
-      const data = save ? { ...plan, sites: Array.from(sites) } : null;
+      const data = save
+        ? {
+            ...plan,
+            days: plan.days.length ? plan.days : [0, 1, 2, 3, 4],
+            start: plan.start || "09:00",
+            finish:
+              plan.finish && plan.finish !== (plan.start || "09:00")
+                ? plan.finish
+                : plan.start === "10:00"
+                  ? "11:00"
+                  : "10:00",
+            sites: Array.from(sites),
+          }
+        : null;
       if (linux) {
         const result = await invoke<Plan | null>("session", {
           action: "plan",
@@ -245,7 +278,7 @@
 </script>
 
 <header class="flex items-center gap-3">
-  <img src="/icon.svg" width="34" alt="" />Focus Guard
+  <ShieldCheck size={31} color="var(--accent)" />Focus Guard
 </header>
 <nav>
   {#each tabs as [label, Icon], i}<button
@@ -261,7 +294,7 @@
     </button>{/if}
   {#if tab === 0}
     <section class="flex flex-col items-center gap-5">
-      <h1>Concentración</h1>
+      {#if !active}<h1>Concentración</h1>{/if}
       <div class="dial">
         <svg viewBox="0 0 240 240" aria-hidden="true">
           <circle cx="120" cy="120" r="112" stroke="var(--line)" /><circle
@@ -286,7 +319,7 @@
         <span>{(active?.strict ?? strict) ? "Estricto" : "Flexible"}</span>
       </div>
       {#if !active}
-        <div class="flex gap-2">
+        <div class="pair durations">
           {#each [15, 25, 50] as m}<button
               aria-pressed={minutes === m}
               onclick={() => (minutes = m)}
@@ -305,14 +338,16 @@
           </button>
         </div>
       {/if}
-      <button
-        class="primary"
-        disabled={locked || busy || !!error}
-        onclick={() => session(active ? "stop" : "start")}
-      >
-        {#if !active}<Play size={18} fill="currentColor" />Iniciar sesión{:else if locked}Sesión
-          estricta{:else}Finalizar sesión{/if}
-      </button>
+      {#if locked}<span class="strict-status">
+          <Lock size={16} />Sesión estricta
+        </span>{:else}<button
+          class={["primary", { finish: Boolean(active) }]}
+          disabled={locked || busy || !!error}
+          onclick={() => session(active ? "stop" : "start")}
+        >
+          {#if !active}<Play size={18} fill="currentColor" />Iniciar sesión{:else}Finalizar
+            sesión{/if}
+        </button>{/if}
       <p>
         {!linux
           ? "Vista previa · Solo temporizador"
@@ -332,36 +367,35 @@
         ? "Durante la sesión se bloquean estos dominios y variantes habituales en todo el equipo."
         : "Prepara tu lista de sitios. El bloqueo de red aún no está activo."}
     </p>
-    <form class="flex gap-2" onsubmit={add}>
-      <input
-        class="flex-1 min-w-0"
-        aria-label="Dominio"
-        placeholder="ejemplo.com"
-        bind:value={domain}
-        disabled={locked || busy || (!!error && !!active)}
-        required
-      /><button
-        aria-label="Agregar"
-        disabled={locked || busy || (!!error && !!active)}
-      >
-        <Plus />
-      </button>
-    </form>
+    {#if !locked}<form class="flex gap-2" onsubmit={add}>
+        <input
+          class="flex-1 min-w-0"
+          aria-label="Dominio"
+          placeholder="ejemplo.com"
+          bind:value={domain}
+          disabled={locked || busy || (!!error && !!active)}
+          required
+        /><button
+          aria-label="Agregar"
+          disabled={locked || busy || (!!error && !!active)}
+        >
+          <Plus />
+        </button>
+      </form>{:else}<p>
+        Podrás editar los sitios al terminar la sesión estricta.
+      </p>{/if}
     {#if warning}<p role="alert">{warning}</p>{/if}
     {#each sites as site, i}<div class="row">
-        <Globe size={18} /><span class="flex-1 break-all">{site}</span><button
-          aria-label={"Eliminar " + site}
-          disabled={locked || busy || (!!error && !!active)}
-          onclick={() => changeSites(sites.filter((_, j) => j !== i))}
-        >
-          <Trash2 size={17} />
-        </button>
+        <Globe size={18} /><span class="flex-1 break-all">
+          {site}
+        </span>{#if !locked}<button
+            aria-label={"Eliminar " + site}
+            disabled={locked || busy || (!!error && !!active)}
+            onclick={() => changeSites(sites.filter((_, j) => j !== i))}
+          >
+            <Trash2 size={17} />
+          </button>{/if}
       </div>{/each}
-    <h2>Aplicaciones Android</h2>
-    <p>
-      La selección de aplicaciones estará disponible cuando se integre el
-      servicio de Android.
-    </p>
   {:else if tab === 2}
     <h1>Horarios</h1>
     <p>
@@ -380,62 +414,63 @@
         <label class="option">
           Activar horario<input type="checkbox" bind:checked={plan.enabled} />
         </label>
-        <div class="grid grid-cols-7 gap-1">
-          {#each weekdays as day, i}
-            <button
-              type="button"
-              class="day"
-              aria-label={day}
-              aria-pressed={plan.days.includes(i)}
-              onclick={() => {
-                feedback = "";
-                plan.days = plan.days.includes(i)
-                  ? plan.days.filter((d) => d !== i)
-                  : [...plan.days, i];
-              }}
-            >
-              {["L", "M", "X", "J", "V", "S", "D"][i]}
-            </button>
-          {/each}
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <label>
-            Desde<input
-              class="block w-full mt-2"
-              type="time"
-              required
-              bind:value={plan.start}
-            />
+        {#if plan.enabled}<div class="grid grid-cols-7 gap-1">
+            {#each weekdays as day, i}
+              <button
+                type="button"
+                class="day"
+                aria-label={day}
+                aria-pressed={plan.days.includes(i)}
+                onclick={() => {
+                  feedback = "";
+                  plan.days = plan.days.includes(i)
+                    ? plan.days.filter((d) => d !== i)
+                    : [...plan.days, i];
+                }}
+              >
+                {["L", "M", "X", "J", "V", "S", "D"][i]}
+              </button>
+            {/each}
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label>
+              Desde<input
+                class="block w-full mt-2"
+                type="time"
+                required
+                bind:value={plan.start}
+              />
+            </label>
+            <label>
+              Hasta<input
+                class="block w-full mt-2"
+                type="time"
+                required
+                bind:value={plan.finish}
+              />
+            </label>
+          </div>
+          {#if !plan.days.length}Selecciona un día.{:else if plan.start === plan.finish}Elige
+            horas diferentes.{:else if plan.finish < plan.start}Termina al día
+            siguiente.{/if}
+          <label class="option">
+            Modo estricto<input type="checkbox" bind:checked={plan.strict} />
           </label>
-          <label>
-            Hasta<input
-              class="block w-full mt-2"
-              type="time"
-              required
-              bind:value={plan.finish}
-            />
-          </label>
-        </div>
-        {#if !plan.days.length}Selecciona un día.{:else if plan.start === plan.finish}Elige
-          horas diferentes.{:else if plan.finish < plan.start}Termina al día
-          siguiente.{/if}
-        <label class="option">
-          Modo estricto<input type="checkbox" bind:checked={plan.strict} />
-        </label>
-        <small>
-          Al guardar se copian los sitios actuales ({sites.length}). Los cambios
-          no interrumpen una sesión en curso.
-        </small>
+          <small>
+            Al guardar se copian los sitios actuales ({sites.length}). Los
+            cambios no interrumpen una sesión en curso.
+          </small>{/if}
         <button
           class="primary"
-          disabled={!plan.days.length || plan.start === plan.finish || busy}
+          disabled={busy ||
+            (plan.enabled && (!plan.days.length || plan.start === plan.finish))}
         >
           Guardar horario
         </button>
       </fieldset>
     </form>
     <p role="status">{feedback}</p>
-    {#if plan.sites.length}<details>
+    {#if plan.enabled && plan.sites.length}<details>
         <summary>
           Sitios guardados ({plan.sites.length})
         </summary>{#each plan.sites as name}<div class="break-all">
@@ -465,6 +500,25 @@
           {t}
         </button>{/each}
     </div>
-    <p>True Black usa negro puro para pantallas OLED y AMOLED.</p>
+    {#if theme === "True Black"}<p>
+        Negro puro para pantallas OLED y AMOLED.
+      </p>{/if}
+    <h2>Color de acento</h2>
+    <div class="swatches">
+      {#each palette as [name, light, dark]}
+        <button
+          aria-label={name}
+          title={name}
+          aria-pressed={accent === name}
+          style:--swatch={"light-dark(" + light + "," + dark + ")"}
+          onclick={() => (accent = name)}
+        >
+          <span>
+            {#if accent === name}<Check size={19} strokeWidth={3} />{/if}
+          </span>
+        </button>
+      {/each}
+    </div>
+    <p aria-live="polite">{accent}</p>
   {/if}
 </main>

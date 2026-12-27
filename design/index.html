@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  /><title>Focus Guard · Diseño</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 15px system-ui;
+    }
+    body,
+    nav,
+    section,
+    .stack {
+      display: flex;
+    }
+    nav,
+    section,
+    .stack {
+      flex-direction: column;
+    }
+    nav {
+      width: 220px;
+      padding: 28px 18px;
+      border-right: 1px solid var(--edge);
+      gap: 7px;
+    }
+    b,
+    button,
+    .row,
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    b {
+      font-size: 18px;
+      letter-spacing: -0.6px;
+      margin: 0 10px 42px;
+    }
+    button {
+      border: 0;
+      color: var(--weak);
+      background: none;
+      font: inherit;
+      font-weight: 550;
+      padding: 0 15px;
+      min-height: 48px;
+      border-radius: 14px;
+      cursor: pointer;
+    }
+    button svg,
+    .row svg {
+      width: 21px;
+      height: 21px;
+    }
+    button:hover {
+      background: var(--surface);
+    }
+    i {
+      width: 21px;
+      height: 21px;
+      display: inline-block;
+      background: currentColor;
+      mask: var(--icon) center/contain no-repeat;
+    }
+    button[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--mint) 12%, var(--bg));
+      color: var(--mint);
+    }
+    section {
+      flex: 1;
+      min-width: 0;
+      min-height: 100dvh;
+      padding: 28px 36px;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    header {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.6px;
+    }
+    header button {
+      padding: 0 13px;
+      background: var(--surface);
+    }
+    main {
+      margin: auto;
+      width: min(100%, 410px);
+      padding: 20px 0;
+    }
+    .stack {
+      align-items: center;
+      gap: 20px;
+    }
+    .dial {
+      position: relative;
+      width: min(72vw, 37vh, 312px);
+      aspect-ratio: 1;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      gap: 7px;
+    }
+    .dial svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+    }
+    strong {
+      font-size: min(15vw, 8vh, 68px);
+      font-weight: 500;
+      line-height: 1.15;
+      letter-spacing: -0.055em;
+      font-variant-numeric: tabular-nums;
+    }
+    small {
+      color: var(--mint);
+      letter-spacing: 0.17em;
+      font-weight: 650;
+      font-size: 11px;
+    }
+    span,
+    p {
+      color: var(--weak);
+      font-size: 14px;
+    }
+    .group {
+      display: flex;
+      padding: 4px;
+      border-radius: 17px;
+      background: var(--surface);
+      width: 100%;
+    }
+    .group button,
+    .primary {
+      flex: 1;
+      justify-content: center;
+      gap: 7px;
+      font-size: 14px;
+      padding: 0 6px;
+    }
+    .primary,
+    .primary:hover {
+      background: var(--mint);
+      color: var(--ink);
+      width: 100%;
+      font-size: 16px;
+      min-height: 56px;
+    }
+    .row {
+      padding: 20px 4px;
+      border-bottom: 1px solid var(--edge);
+    }
+    .row label {
+      flex: 1;
+    }
+    h1 {
+      font-size: 27px;
+      letter-spacing: -1px;
+    }
+    p {
+      line-height: 1.55;
+    }
+    .status {
+      margin-top: auto;
+      font-size: 12px;
+      color: var(--weak);
+      padding: 15px;
+    }
+    footer {
+      display: none;
+    }
+    input {
+      accent-color: var(--mint);
+    }
+    @media (max-width: 720px) {
+      body {
+        flex-direction: column-reverse;
+      }
+      nav {
+        position: fixed;
+        bottom: 0;
+        background: var(--bg);
+        width: 100%;
+        padding: 8px 4px calc(9px + env(safe-area-inset-bottom));
+        border: 0;
+        border-top: 1px solid var(--edge);
+        flex-direction: row;
+        gap: 0;
+      }
+      nav button {
+        flex: 1;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 0;
+        font-size: 12px;
+      }
+      nav b,
+      .status {
+        display: none;
+      }
+      section {
+        padding: 18px 22px 96px;
+      }
+      header {
+        font-size: 18px;
+      }
+      main {
+        padding: 12px 0;
+      }
+      .stack {
+        gap: 16px;
+      }
+      footer {
+        display: flex;
+      }
+    }
+    @media (max-width: 720px) and (max-height: 700px) {
+      .stack {
+        gap: 10px;
+      }
+      .dial {
+        width: min(65vw, 32vh);
+      }
+      section {
+        padding-top: 10px;
+      }
+    }
+  </style>
+  <body>
+    <nav></nav>
+    <section>
+      <header></header>
+      <main></main>
+    </section>
+    <script>
+      const icons = {
+        bell: '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M10.268 21a2 2 0 0 0 3.464 0" />  <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></svg>',
+        "calendar-days":
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M8 2v3" />  <path d="M16 2v3" />  <rect x="3" y="3" width="18" height="18" rx="2" />  <path d="M3 9h18" />  <path d="M8 13h.01" />  <path d="M12 13h.01" />  <path d="M16 13h.01" />  <path d="M8 17h.01" />  <path d="M12 17h.01" />  <path d="M16 17h.01" /></svg>',
+        clock:
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <circle cx="12" cy="12" r="10" />  <path d="M12 6v6l4 2" /></svg>',
+        globe:
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <circle cx="12" cy="12" r="10" />  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />  <path d="M2 12h20" /></svg>',
+        "lock-keyhole-open":
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <circle cx="12" cy="16" r="1" />  <rect width="18" height="12" x="3" y="10" rx="2" />  <path d="M7 10V7a5 5 0 0 1 9.33-2.5" /></svg>',
+        "lock-keyhole":
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <circle cx="12" cy="16" r="1" />  <rect x="3" y="10" width="18" height="12" rx="2" />  <path d="M7 10V7a5 5 0 0 1 10 0v3" /></svg>',
+        monitor:
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <rect width="20" height="14" x="2" y="3" rx="2" />  <line x1="8" x2="16" y1="21" y2="21" />  <line x1="12" x2="12" y1="17" y2="21" /></svg>',
+        moon: '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg>',
+        play: '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg>',
+        plus: '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M5 12h14" />  <path d="M12 5v14" /></svg>',
+        "settings-2":
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M14 17H5" />  <path d="M19 7h-9" />  <circle cx="17" cy="17" r="3" />  <circle cx="7" cy="7" r="3" /></svg>',
+        "shield-ban":
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />  <path d="m4.243 5.21 14.39 12.472" /></svg>',
+        "shield-check":
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />  <path d="m9 12 2 2 4-4" /></svg>',
+        smartphone:
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <rect x="6" y="2" width="12" height="20" rx="2" ry="2" />  <path d="M12 18h.01" /></svg>',
+        square:
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <rect width="18" height="18" x="3" y="3" rx="2" /></svg>',
+        sun: '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <circle cx="12" cy="12" r="4" />  <path d="M12 2v2" />  <path d="M12 20v2" />  <path d="m4.93 4.93 1.41 1.41" />  <path d="m17.66 17.66 1.41 1.41" />  <path d="M2 12h2" />  <path d="M20 12h2" />  <path d="m6.34 17.66-1.41 1.41" />  <path d="m19.07 4.93-1.41 1.41" /></svg>',
+        timer:
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <line x1="10" x2="14" y1="2" y2="2" />  <line x1="12" x2="15" y1="14" y2="11" />  <circle cx="12" cy="14" r="8" /></svg>',
+        trash:
+          '<svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="1.8"  stroke-linecap="round"  stroke-linejoin="round">  <path d="M10 11v6" />  <path d="M14 11v6" />  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />  <path d="M3 6h18" />  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>',
+      };
+      const $ = (s) => document.querySelector(s),
+        icon = (n) => icons[n],
+        tabs = ["Inicio", "Bloqueos", "Horarios", "Ajustes"],
+        symbols = ["timer", "shield-ban", "calendar-days", "settings-2"],
+        themes = ["dark", "black", "light"],
+        names = ["Oscuro", "True Black", "Claro"];
+      let tab = 0,
+        theme = 0,
+        min = 25,
+        strict = false,
+        end = 0;
+      const btn = (label, fn, on = false) =>
+        '<button aria-pressed="' +
+        on +
+        '" onclick="' +
+        fn +
+        ';render()">' +
+        label +
+        "</button>";
+      function render() {
+        document.documentElement.dataset.theme = themes[theme];
+        $("nav").innerHTML =
+          '<b><img src="brand/launcher.svg" width="34">Focus Guard</b>' +
+          tabs
+            .map((t, i) => btn(icon(symbols[i]) + t, "tab=" + i, tab === i))
+            .join("") +
+          '<div class="status">Vista previa · Sin bloqueo</div>';
+        $("header").innerHTML =
+          (tab ? tabs[tab] : "Concentración") +
+          '<button aria-label="Cambiar tema" onclick="theme=(theme+1)%3;render()">' +
+          icon(["moon", "monitor", "sun"][theme]) +
+          "</button>";
+        const row = (n, t, s) =>
+          '<div class="row">' +
+          icon(n) +
+          "<label>" +
+          t +
+          "</label><span>" +
+          s +
+          "</span></div>";
+        $("main").innerHTML =
+          tab === 1
+            ? "<h1>Distracciones</h1>" +
+              row("globe", "youtube.com", "Web") +
+              row("globe", "reddit.com", "Web") +
+              row("smartphone", "Instagram", "Android") +
+              "<p>Ejemplo de lista con sitios y aplicaciones.</p>"
+            : tab === 2
+              ? "<h1>Mi semana</h1>" +
+                row("calendar-days", "Lunes a viernes", "5 días") +
+                row("clock", "09:00 – 11:00", "2 h") +
+                row("lock-keyhole-open", "Flexible", "") +
+                "<p>Ejemplo de una sesión programada.</p>"
+              : tab === 3
+                ? '<h1>Apariencia</h1><div class="group">' +
+                  names
+                    .map((n, i) => btn(n, "theme=" + i, i === theme))
+                    .join("") +
+                  "</div>" +
+                  row("bell", "Notificaciones", "Activadas") +
+                  "<p>Prototipo visual. Los cambios no afectan al sistema.</p>"
+                : '<div class="stack"><div class="dial"><svg viewBox="0 0 240 240"><circle cx="120" cy="120" r="115" fill="none" stroke="var(--edge)" stroke-width="5"/><circle id="arc" cx="120" cy="120" r="115" fill="none" stroke="var(--mint)" stroke-width="5" transform="rotate(-90 120 120)" pathLength="100"/><circle cx="120" cy="120" r="103" fill="none" stroke="var(--weak)" stroke-width="4" pathLength="120" stroke-dasharray=".16 1.84"/></svg><small>' +
+                  (end ? "EN CURSO" : "DURACIÓN") +
+                  "</small><strong></strong><span>" +
+                  (strict ? "Estricto" : "Flexible") +
+                  "</span></div>" +
+                  (end
+                    ? ""
+                    : '<div class="group">' +
+                      [15, 25, 50]
+                        .map((n) => btn(n + " min", "min=" + n, n === min))
+                        .join("") +
+                      '</div><div class="group">' +
+                      btn(
+                        icon("lock-keyhole-open") + "Flexible",
+                        "strict=false",
+                        !strict,
+                      ) +
+                      btn(
+                        icon("lock-keyhole") + "Estricto",
+                        "strict=true",
+                        strict,
+                      ) +
+                      "</div>") +
+                  '<button class="primary" onclick="end=end?0:Date.now()+min*60000;render()">' +
+                  (end
+                    ? icon("square") + "Finalizar demo"
+                    : icon("play") + "Iniciar sesión") +
+                  "</button><span>Vista previa · 3 distracciones</span></div>";
+        tick();
+      }
+      function tick() {
+        if (end && end <= Date.now()) {
+          end = 0;
+          render();
+          return;
+        }
+        if (tab) return;
+        let s = end ? Math.ceil((end - Date.now()) / 1000) : min * 60;
+        $("strong").textContent =
+          Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+        $("#arc").setAttribute(
+          "stroke-dasharray",
+          (s / (min * 60)) * 100 + " 100",
+        );
+      }
+      render();
+      setInterval(tick, 1000);
+    </script>
+  </body>
+</html>

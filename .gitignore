@@ -16,3 +16,5 @@ vite.config.ts.timestamp-*
 /packaging/arch/out/
 /packaging/arch/pkg/
 /packaging/arch/src/
+
+/design/colores.html

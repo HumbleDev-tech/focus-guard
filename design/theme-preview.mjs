@@ -1,0 +1,47 @@
+import { readFileSync as read, writeFileSync as write } from "node:fs";
+import { chromium } from "playwright";
+import { pathToFileURL } from "node:url";
+const html = read("dist/index.html", "utf8")
+  .replace(
+    /<script .*?src="(.*?)"><\/script>/,
+    (_, url) =>
+      '<script type="module">' + read("dist" + url, "utf8") + "</script>",
+  )
+  .replace(
+    /<link rel="stylesheet".*?href="(.*?)">/,
+    (_, url) => "<style>" + read("dist" + url, "utf8") + "</style>",
+  )
+  .replace("/icon.svg", "brand/launcher.svg");
+write("design/colores.html", html);
+const b = await chromium.launch(),
+  p = await b.newPage();
+p.setDefaultTimeout(2000);
+await p.goto(pathToFileURL(process.cwd() + "/design/colores.html").href);
+const click = (name) => p.getByRole("button", { name, exact: true }).click();
+for (const [w, h, color, bg, tab, file] of [
+  [390, 844, "Violeta", "True Black", "Inicio", "violeta"],
+  [390, 844, "Violeta", "Oscuro", "Ajustes", "paleta"],
+  [960, 760, "Azul", "Claro", "Inicio", "azul"],
+  [844, 390, "Rosa", "Oscuro", "Inicio", "horizontal"],
+  [320, 640, "Ámbar", "Oscuro", "Inicio", "mini"],
+  [390, 844, "Menta", "True Black", "Inicio", "sesion"],
+]) {
+  await p.setViewportSize({ width: w, height: h });
+  await click("Ajustes");
+  await click(color);
+  await click(bg);
+  await click(tab);
+  if (file === "sesion") await click("Iniciar sesión");
+  console.log(
+    file,
+    await p.evaluate(() => [
+      document.body.scrollWidth,
+      document.body.scrollHeight,
+    ]),
+  );
+  await p.screenshot({
+    path: "design/previews/" + file + ".png",
+    fullPage: true,
+  });
+}
+await b.close();

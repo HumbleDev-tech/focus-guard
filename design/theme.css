@@ -1,0 +1,25 @@
+:root {
+  color-scheme: dark;
+  --bg: #101413;
+  --surface: #1b211f;
+  --fg: #f2f6f4;
+  --weak: #a5b1ab;
+  --mint: #91edbc;
+  --ink: #092618;
+  --edge: #2b3531;
+}
+[data-theme="black"] {
+  --bg: #000;
+  --surface: #121413;
+  --edge: #272b29;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fafcfb;
+  --surface: #edf2ef;
+  --fg: #13231d;
+  --weak: #4c6056;
+  --mint: #126644;
+  --ink: white;
+  --edge: #dbe4df;
+}
