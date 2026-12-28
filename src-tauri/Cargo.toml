@@ -1,6 +1,6 @@
 [package]
 name = "cabo"
-version = "3.0.0"
+version = "3.1.0"
 description = "Cabo"
 authors = ["HumbleDev-tech"]
 edition = "2024"

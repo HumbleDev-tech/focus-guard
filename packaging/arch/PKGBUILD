@@ -1,6 +1,6 @@
 # Run via build.sh from a verified checkout. Stages the two release binaries.
 pkgname=cabo
-pkgver=3.0.0
+pkgver=3.1.0
 pkgrel=1
 pkgdesc='Local focus timer and scheduled website blocker for Linux'
 arch=(x86_64)

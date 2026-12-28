@@ -92,6 +92,13 @@ impl Engine<'_> {
         )
     }
     pub fn dispatch(&self, now: u64, r: Request) -> Result<serde_json::Value> {
+        if matches!(
+            r.action.as_str(),
+            "pauses" | "pause_permanent" | "resume_permanent"
+        ) {
+            self.run(now, (r.action != "pauses").then_some(r))?;
+            return Ok(serde_json::to_value(self.pauses()?)?);
+        }
         if r.action == "permanent" || r.action == "set_permanent" {
             if r.action == "set_permanent" {
                 self.run(now, Some(r))?;

@@ -104,6 +104,13 @@ for (const width of [360, 960])
     await page.reload();
     await click("Blocks");
     await click("Always");
+    await click("Pause 30 min youtube.com");
+    await page.reload();
+    await click("Blocks");
+    await click("Always");
+    await expect(page.getByText(/Paused ·/)).toBeVisible();
+    await click("Resume youtube.com");
+    await expect(page.getByLabel("Pause 30 min youtube.com")).toBeVisible();
     await click("Remove youtube.com");
     await expect(page.getByText("No sites on this list yet.")).toBeVisible();
     await click("Add site");

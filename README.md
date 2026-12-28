@@ -8,6 +8,8 @@ Manual and scheduled focus sessions built with Tauri 2, Svelte 5, and a standalo
 
 The interface defaults to English and lets you switch between **English** and **Español** in **Settings → Language**, updating the system tray menu and desktop notifications on Linux.
 
+In **Blocks → Always**, choose **Pause 30 min** beside a site to temporarily suspend its permanent block. Choose **Resume** to restore it early. Session rules remain active, and strict sessions disable pause controls.
+
 ## Appearance
 
 In **Settings → Accent color**, choose **Cabo** or use Navy, Ivory, Terracotta, and Sea green individually. The palette adapts to light and dark modes and preserves pure black in True Black.

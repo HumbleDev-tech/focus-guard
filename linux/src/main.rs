@@ -1,7 +1,7 @@
 mod plan;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Read, Write},
     os::unix::{
@@ -111,6 +111,13 @@ struct Engine<'a> {
     state: &'a Path,
 }
 impl Engine<'_> {
+    fn pauses(&self) -> Result<BTreeMap<String, u64>> {
+        match fs::read(self.state.with_file_name("pauses.json")) {
+            Ok(data) => Ok(serde_json::from_slice(&data)?),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(e) => Err(e.into()),
+        }
+    }
     fn permanent(&self) -> Result<Vec<String>> {
         match fs::read(self.state.with_file_name("permanent.json")) {
             Ok(data) => Ok(serde_json::from_slice(&data)?),
@@ -125,6 +132,8 @@ impl Engine<'_> {
             Err(e) => return Err(e.into()),
         };
         let current = self.permanent()?;
+        let saved_pauses = self.pauses()?;
+        let mut pauses = saved_pauses.clone();
         let mut permanent = current.clone();
         let mut next = previous.clone().filter(|s| s.end > now);
         let mut triggered = None;
@@ -141,6 +150,16 @@ impl Engine<'_> {
             match r.action.as_str() {
                 "read" => {}
                 "set_permanent" if !locked => permanent = r.sites,
+                "pause_permanent" | "resume_permanent"
+                    if !locked && r.sites.len() == 1 && permanent.contains(&r.sites[0]) =>
+                {
+                    let site = &r.sites[0];
+                    if r.action == "pause_permanent" {
+                        pauses.insert(site.clone(), now + 30 * 60_000);
+                    } else {
+                        pauses.remove(site);
+                    }
+                }
                 "start" if next.is_none() && (1..=180).contains(&r.minutes) => {
                     next = Some(Session {
                         scheduled: false,
@@ -160,11 +179,27 @@ impl Engine<'_> {
             return Err("The hosts file must be a regular file.".into());
         }
         let old = fs::read_to_string(self.hosts)?;
+        pauses.retain(|site, end| *end > now && permanent.contains(site));
+        if permanent.len() > 256 {
+            return Err("Maximum 256 sites".into());
+        }
+        let enabled: Vec<_> = permanent
+            .iter()
+            .filter(|site| !pauses.contains_key(*site))
+            .cloned()
+            .collect();
         let updated = render_lists(
             &old,
             next.as_ref().map_or(&[], |s| s.sites.as_slice()),
-            &permanent,
+            &enabled,
         )?;
+        if saved_pauses != pauses {
+            save(
+                &self.state.with_file_name("pauses.json"),
+                &serde_json::to_vec(&pauses)?,
+                0o600,
+            )?;
+        }
         if current != permanent {
             save(
                 &self.state.with_file_name("permanent.json"),
@@ -226,6 +261,10 @@ fn serve(engine: Engine, listener: UnixListener) -> Result<()> {
                 Duration::from_secs(2)
             }
         };
+        let delay = match engine.pauses()?.values().min() {
+            Some(end) => delay.min(Duration::from_millis(end.saturating_sub(now()).max(100))),
+            None => delay,
+        };
         match rx.recv_timeout(delay) {
             Ok((mut stream, r)) => {
                 let result =
@@ -281,6 +320,38 @@ mod tests {
             strict,
             sites: vec!["example.org".into()],
         })
+    }
+    #[test]
+    fn pause_preserves_session_and_expires() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let hosts = dir.path().join("hosts");
+        let state = dir.path().join("session.json");
+        fs::write(&hosts, "")?;
+        let engine = || Engine {
+            hosts: &hosts,
+            state: &state,
+        };
+        let mut set = req("set_permanent", false).unwrap();
+        set.sites.push("other.test".into());
+        engine().dispatch(0, set)?;
+        let blocked = || {
+            fs::read_to_string(&hosts)
+                .unwrap()
+                .contains(":: example.org")
+        };
+        engine().dispatch(1, req("pause_permanent", false).unwrap())?;
+        assert!(!blocked() && fs::read_to_string(&hosts)?.contains(":: other.test"));
+        engine().run(2, req("resume_permanent", false))?;
+        assert!(blocked());
+        engine().run(3, req("pause_permanent", false))?;
+        engine().run(4, req("start", true))?;
+        assert!(blocked());
+        assert!(engine().run(5, req("pause_permanent", false)).is_err());
+        engine().run(1_800_002, None)?;
+        assert!(!blocked());
+        engine().run(1_800_003, None)?;
+        assert!(blocked() && engine().pauses()?.is_empty());
+        Ok(())
     }
     #[test]
     fn permanent_survives_restart_and_expiration() -> Result<()> {

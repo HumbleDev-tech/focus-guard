@@ -192,7 +192,7 @@
     if (!active?.scheduled) localStorage.sites = JSON.stringify(sites);
   });
   $effect(() => {
-    if (!active) return;
+    if (!active && enabledCount === permanent.length) return;
     const tick = () => {
       now = Date.now();
       if (active && active.end <= now && !error) void session("read");
@@ -287,20 +287,52 @@
       }))
       .filter((group) => group.domains.length),
   );
-  async function syncPermanent(list?: string[]) {
+  let pauses = $state<Record<string, number>>({});
+  const rows = $derived(selected.map(site => {
+    const remaining = indefinite && pauses[site] > now
+      ? Math.ceil((pauses[site] - now) / 1000) : 0;
+    return { site, remaining, pauseLabel: remaining ? tr("Resume") : tr("Pause 30 min") };
+  }));
+  const enabledCount = $derived(
+    permanent.filter((site) => !(pauses[site] > now)).length,
+  );
+  async function syncPermanent(list?: string[], site?: string) {
     if (pending) return;
     pending = true;
     try {
+      now = Date.now();
+      const resume = site && pauses[site] > now;
       if (linux) {
-        permanent = await invoke<string[]>("session", {
-          action: list ? "set_permanent" : "permanent",
-          sites: list ?? [],
+        if (!site)
+          permanent = await invoke<string[]>("session", {
+            action: list ? "set_permanent" : "permanent",
+            sites: list ?? [],
+            minutes: 0,
+            strict: false,
+          });
+        pauses = await invoke<Record<string, number>>("session", {
+          action: site
+            ? resume
+              ? "resume_permanent"
+              : "pause_permanent"
+            : "pauses",
+          sites: site ? [site] : [],
           minutes: 0,
           strict: false,
         });
       } else {
         if (list) localStorage.permanent = JSON.stringify(list);
         permanent = JSON.parse(localStorage.permanent || "[]");
+        pauses = JSON.parse(localStorage.pauses || "{}");
+        for (const host of Object.keys(pauses)) {
+          if (!permanent.includes(host) || pauses[host] <= now)
+            delete pauses[host];
+        }
+        if (site) {
+          if (resume) delete pauses[site];
+          else pauses[site] = now + 30 * 60_000;
+        }
+        localStorage.pauses = JSON.stringify(pauses);
       }
       permanentError = "";
     } catch {
@@ -382,10 +414,7 @@
       {tr("Retry")}
     </button>{/if}
   {#if tab === 0}
-    <section
-      class={["focus", { running: !!active }]}
-      aria-label={tr("Focus")}
-    >
+    <section class={["focus", { running: !!active }]} aria-label={tr("Focus")}>
       <div class="dial">
         <svg viewBox="0 0 240 240" aria-hidden="true">
           <circle
@@ -483,7 +512,7 @@
         {#if linux && permanentError}<p>
             {tr(permanentError)}
           </p>{:else if linux && permanent.length}<p>
-            {tr("Always blocked")} · {permanent.length}
+            {tr("Always blocked")} · {enabledCount}
           </p>{/if}
       </div>
     </section>
@@ -505,7 +534,9 @@
       </div>
       <p>
         {indefinite
-          ? tr("Sites stay blocked until you remove them, even after a restart.")
+          ? tr(
+              "Sites stay blocked until you remove them, even after a restart.",
+            )
           : tr("Sites are blocked only during a session.")}
       </p>
       {#if indefinite && permanentError}
@@ -530,10 +561,17 @@
         {:else}
           <p>{tr("You can edit this list when the strict session ends.")}</p>
         {/if}
-        {#each selected as site}
+        {#each rows as {site, remaining, pauseLabel}}
           <div class="row">
             <Globe size={18} /><span class="flex-1 break-all">
               {site}
+              {#if remaining > 0}
+                <span class="overlap">
+                  {tr("Paused")} · {Math.floor(remaining / 60)}:{String(
+                    remaining % 60,
+                  ).padStart(2, "0")}
+                </span>
+              {/if}
               {#if (indefinite ? sites : permanent).includes(site)}<span
                   class="overlap"
                 >
@@ -542,6 +580,16 @@
                     : tr("Also on the Always list")}
                 </span>{/if}
             </span>
+            {#if indefinite && !locked}
+              <button
+                class="remove"
+                aria-label={pauseLabel + " " + site}
+                disabled={pending || busy || !!error}
+                onclick={() => syncPermanent(undefined, site)}
+              >
+                {pauseLabel}
+              </button>
+            {/if}
             {#if !locked}<button
                 class="remove"
                 aria-label={tr("Remove") + " " + site}
@@ -685,9 +733,7 @@
               "Choose a day.",
             )}{:else if plan.start === plan.finish}{tr(
               "Choose different start and end times.",
-            )}{:else if plan.finish < plan.start}{tr(
-              "Ends the next day.",
-            )}{/if}
+            )}{:else if plan.finish < plan.start}{tr("Ends the next day.")}{/if}
           <label class="option">
             {tr("Strict mode")}<input
               type="checkbox"
